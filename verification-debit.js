@@ -1,1649 +1,354 @@
-// Outil de vérification des débits VMC
-document.addEventListener('DOMContentLoaded', function() {
-  console.log('Chargement du module de vérification des débits...');
-  
-  // Attendre que vmcContent soit disponible
-  const checkVmcContent = () => {
-    if (window.vmcContent) {
-      console.log('Accès à vmcContent réussi');
-      initVerificationDebitModule();
-    } else {
-      console.log('Attente de vmcContent...');
-      setTimeout(checkVmcContent, 100); // Réessayer après 100ms
-    }
+// Vérification des débits VMC
+// Règle : un verdict n'est rendu que s'il existe une source. Sinon « non jugé ».
+(function () {
+  'use strict';
+
+  // ---------------------------------------------------------------- Sources
+  const SRC = {
+    arrete: 'https://www.legifrance.gouv.fr/loda/id/JORFTEXT000000862344',
+    gazEntretien: 'https://www.legifrance.gouv.fr/loda/id/JORFTEXT000036667631',
+    dtuGaz: 'https://dtu.golgoth.org/docs/nf-dtu-68-3-p50-413-installations-de-ventilation-mecanique/nf-dtu-68-3-p1-1-3-juin-2013/5-conception-generale-en-vmc-gaz-html',
+    aldes: 'https://assets.aldes.fr/assets/docsFR/bahia-curve-documentation-technique.pdf',
+    atlantic: 'https://documents.atlantic-pros.fr/Atlantic-Thermor-Marches-residentiels-2020/282-VENTILATION-INDIVIDUELLE.html',
+    anjosGaz: 'https://www.econology.fr/media/attachment/file_pdf/fiche-technique-thermogaz.pdf',
+    aldesGaz: 'https://assets.aldes.fr/assets/docsFR/bahia-curve-notice-d-installation.pdf',
+    entrees: 'https://conseils.xpair.com/consulter_savoir_faire/ventilation-habitat-qualite-air/les-entrees-air.htm'
   };
-  
-  checkVmcContent();
-  
-  function initVerificationDebitModule() {
-    // S'assurer que vmcContent existe dans l'objet window
-    if (!window.vmcContent) {
-      console.error('vmcContent non disponible - création d\'un objet vide');
-      window.vmcContent = {};
-    }
-    
-    // Configuration des débits réglementaires par type de logement et type de VMC
-    // Sources : Arrêté du 24 mars 1982 modifié, NF DTU 68.3
-    // min = débit minimal réglementaire (arrêté 1982)
-    // max = débit maximal admissible par bouche (grand débit inclus pour simple flux)
-    const debitsReglementaires = {
-      'simple-flux': {
-        'T1': {
-          'cuisine':      { min: 20, max: 90 },
-          'salle-de-bain':{ min: 15, max: 30 },
-          'wc':           { min: 15, max: 30 },
-          'autre-sdb':    { min:  0, max: 30 },
-          'buanderie':    { min: 15, max: 30 }
-        },
-        'T2': {
-          'cuisine':      { min: 30, max: 90 },
-          'salle-de-bain':{ min: 15, max: 30 },
-          'wc':           { min: 15, max: 30 },
-          'autre-sdb':    { min:  0, max: 30 },
-          'buanderie':    { min: 15, max: 30 }
-        },
-        'T3': {
-          'cuisine':      { min: 45, max: 90 },
-          'salle-de-bain':{ min: 30, max: 45 },
-          'wc':           { min: 15, max: 30 },
-          'autre-sdb':    { min: 15, max: 30 },
-          'buanderie':    { min: 15, max: 30 }
-        },
-        'T4': {
-          'cuisine':      { min: 45, max: 90 },
-          'salle-de-bain':{ min: 30, max: 45 },
-          'wc':           { min: 30, max: 45 },
-          'autre-sdb':    { min: 15, max: 30 },
-          'buanderie':    { min: 15, max: 30 }
-        },
-        'T5+': {
-          'cuisine':      { min: 45, max: 90 },
-          'salle-de-bain':{ min: 30, max: 45 },
-          'wc':           { min: 30, max: 45 },
-          'autre-sdb':    { min: 15, max: 30 },
-          'buanderie':    { min: 15, max: 30 }
-        }
-      },
-      'hygro-a': {
-        'T1': {
-          'cuisine':      { min: 10, max: 50 },
-          'salle-de-bain':{ min: 10, max: 40 },
-          'wc':           { min:  5, max: 30 },
-          'autre-sdb':    { min:  0, max: 40 },
-          'buanderie':    { min: 10, max: 30 }
-        },
-        'T2': {
-          'cuisine':      { min: 10, max: 50 },
-          'salle-de-bain':{ min: 10, max: 40 },
-          'wc':           { min:  5, max: 30 },
-          'autre-sdb':    { min:  0, max: 40 },
-          'buanderie':    { min: 10, max: 30 }
-        },
-        'T3': {
-          'cuisine':      { min: 15, max: 50 },
-          'salle-de-bain':{ min: 10, max: 40 },
-          'wc':           { min:  5, max: 30 },
-          'autre-sdb':    { min: 10, max: 40 },
-          'buanderie':    { min: 10, max: 30 }
-        },
-        'T4': {
-          'cuisine':      { min: 20, max: 55 },
-          'salle-de-bain':{ min: 15, max: 45 },
-          'wc':           { min:  5, max: 30 },
-          'autre-sdb':    { min: 15, max: 45 },
-          'buanderie':    { min: 10, max: 30 }
-        },
-        'T5+': {
-          'cuisine':      { min: 25, max: 60 },
-          'salle-de-bain':{ min: 15, max: 45 },
-          'wc':           { min: 10, max: 30 },
-          'autre-sdb':    { min: 15, max: 45 },
-          'buanderie':    { min: 15, max: 35 }
-        }
-      },
-      'hygro-b': {
-        'T1': {
-          'cuisine':      { min: 10, max: 50 },
-          'salle-de-bain':{ min:  5, max: 40 },
-          'wc':           { min:  5, max: 30 },
-          'autre-sdb':    { min:  0, max: 40 },
-          'buanderie':    { min: 10, max: 30 }
-        },
-        'T2': {
-          'cuisine':      { min: 10, max: 50 },
-          'salle-de-bain':{ min:  5, max: 40 },
-          'wc':           { min:  5, max: 30 },
-          'autre-sdb':    { min:  0, max: 40 },
-          'buanderie':    { min: 10, max: 30 }
-        },
-        'T3': {
-          'cuisine':      { min: 10, max: 45 },
-          'salle-de-bain':{ min:  5, max: 35 },
-          'wc':           { min:  5, max: 30 },
-          'autre-sdb':    { min:  5, max: 35 },
-          'buanderie':    { min: 10, max: 30 }
-        },
-        'T4': {
-          'cuisine':      { min: 15, max: 45 },
-          'salle-de-bain':{ min:  5, max: 35 },
-          'wc':           { min:  5, max: 30 },
-          'autre-sdb':    { min:  5, max: 35 },
-          'buanderie':    { min: 10, max: 30 }
-        },
-        'T5+': {
-          'cuisine':      { min: 15, max: 50 },
-          'salle-de-bain':{ min: 10, max: 40 },
-          'wc':           { min:  5, max: 30 },
-          'autre-sdb':    { min: 10, max: 40 },
-          'buanderie':    { min: 10, max: 30 }
-        }
-      },
-      'double-flux': {
-        // Extraction — débits minimaux identiques à l'arrêté 1982 (côté extraction)
-        'T1': {
-          'cuisine':      { min: 20, max: 90 },
-          'salle-de-bain':{ min: 15, max: 30 },
-          'wc':           { min: 15, max: 30 },
-          'autre-sdb':    { min:  0, max: 30 },
-          'buanderie':    { min: 15, max: 30 }
-        },
-        'T2': {
-          'cuisine':      { min: 30, max: 90 },
-          'salle-de-bain':{ min: 15, max: 30 },
-          'wc':           { min: 15, max: 30 },
-          'autre-sdb':    { min:  0, max: 30 },
-          'buanderie':    { min: 15, max: 30 }
-        },
-        'T3': {
-          'cuisine':      { min: 45, max: 90 },
-          'salle-de-bain':{ min: 30, max: 45 },
-          'wc':           { min: 15, max: 30 },
-          'autre-sdb':    { min: 15, max: 30 },
-          'buanderie':    { min: 15, max: 30 }
-        },
-        'T4': {
-          'cuisine':      { min: 45, max: 90 },
-          'salle-de-bain':{ min: 30, max: 45 },
-          'wc':           { min: 15, max: 30 },
-          'autre-sdb':    { min: 15, max: 30 },
-          'buanderie':    { min: 15, max: 30 }
-        },
-        'T5+': {
-          'cuisine':      { min: 45, max: 90 },
-          'salle-de-bain':{ min: 30, max: 45 },
-          'wc':           { min: 15, max: 30 },
-          'autre-sdb':    { min: 15, max: 30 },
-          'buanderie':    { min: 15, max: 30 }
-        }
-      },
-      'vmc-gaz': {
-        'T1': {
-          'cuisine':      { min: 45, max: 75, 'grand-debit': 90 },
-          'salle-de-bain':{ min: 15, max: 15, 'grand-debit': 15 },
-          'wc':           { min: 15, max: 15 },
-          'autre-sdb':    { min:  0, max: 15 },
-          'buanderie':    { min: 15, max: 30 }
-        },
-        'T2': {
-          'cuisine':      { min: 45, max: 90, 'grand-debit': 105 },
-          'salle-de-bain':{ min: 15, max: 15, 'grand-debit': 30 },
-          'wc':           { min: 15, max: 15 },
-          'autre-sdb':    { min:  0, max: 15 },
-          'buanderie':    { min: 15, max: 30 }
-        },
-        'T3': {
-          'cuisine':      { min: 45, max: 105, 'grand-debit': 120 },
-          'salle-de-bain':{ min: 15, max: 30, 'grand-debit': 45 },
-          'wc':           { min: 15, max: 15 },
-          'autre-sdb':    { min: 15, max: 15 },
-          'buanderie':    { min: 15, max: 30 }
-        },
-        'T4': {
-          'cuisine':      { min: 45, max: 120, 'grand-debit': 135 },
-          'salle-de-bain':{ min: 15, max: 30, 'grand-debit': 45 },
-          'wc':           { min: 30, max: 30 },
-          'autre-sdb':    { min: 15, max: 15 },
-          'buanderie':    { min: 15, max: 30 }
-        },
-        'T5+': {
-          'cuisine':      { min: 45, max: 135, 'grand-debit': 135 },
-          'salle-de-bain':{ min: 15, max: 30, 'grand-debit': 45 },
-          'wc':           { min: 30, max: 30 },
-          'autre-sdb':    { min: 15, max: 15 },
-          'buanderie':    { min: 15, max: 30 }
-        }
-      }
-    };
 
-    // Débits de soufflage pour VMC Double Flux (NF DTU 68.3 P1-1-2)
-    const debitsReglementairesSoufflage = {
-      'double-flux': {
-        'T1':  { 'sejour': { min: 30, max: 60 } },
-        'T2':  { 'sejour': { min: 30, max: 60 }, 'chambre':  { min: 15, max: 30 } },
-        'T3':  { 'sejour': { min: 30, max: 60 }, 'chambre':  { min: 15, max: 30 }, 'chambre2': { min: 15, max: 30 } },
-        'T4':  { 'sejour': { min: 30, max: 60 }, 'chambre':  { min: 15, max: 30 }, 'chambre2': { min: 15, max: 30 }, 'chambre3': { min: 15, max: 30 } },
-        'T5+': { 'sejour': { min: 30, max: 60 }, 'chambre':  { min: 15, max: 30 }, 'chambre2': { min: 15, max: 30 }, 'chambre3': { min: 15, max: 30 }, 'chambre4': { min: 15, max: 30 } }
-      }
-    };
-    
-    // Facteurs de conversion entre unités
-    const conversions = {
-      'm3h_to_ms': function(debit, diametre) {
-        // Convertit m³/h en m/s (vitesse) en fonction du diamètre en mm
-        const section = Math.PI * Math.pow((diametre / 1000) / 2, 2); // section en m²
-        return debit / 3600 / section;
-      },
-      'ms_to_m3h': function(vitesse, diametre) {
-        // Convertit m/s en m³/h en fonction du diamètre en mm
-        const section = Math.PI * Math.pow((diametre / 1000) / 2, 2); // section en m²
-        return vitesse * section * 3600;
-      },
-      'pa_to_mmce': function(pa) {
-        // Convertit les Pascals en mm de colonne d'eau
-        return pa / 9.81;
-      },
-      'mmce_to_pa': function(mmce) {
-        // Convertit les mm de colonne d'eau en Pascals
-        return mmce * 9.81;
-      }
-    };
-    
-    // Définir le contenu pour la section verification-debit
-    window.vmcContent['verification-debit'] = {
-      title: 'Vérification des Débits VMC',
-      content: `
-        <div class="section-container">
-          <h2 class="section-title">Assistant de Vérification des Débits VMC</h2>
-          <p>Cet outil vous permet de vérifier si les débits mesurés sur une installation VMC sont conformes aux exigences réglementaires selon le type de logement et le système VMC.</p>
-          
-          <div class="calculator-container">
-            <div class="form-group">
-              <label for="typeLogement">Type de logement :</label>
-              <select id="typeLogement" class="form-control auto-update">
-                <option value="T1">T1</option>
-                <option value="T2">T2</option>
-                <option value="T3" selected>T3</option>
-                <option value="T4">T4</option>
-                <option value="T5+">T5 et plus</option>
-              </select>
-            </div>
-            
-            <div class="form-group">
-              <label for="typeVMC">Type de VMC :</label>
-              <select id="typeVMC" class="form-control auto-update">
-                <option value="simple-flux">VMC Simple Flux Autoréglable</option>
-                <option value="hygro-a">VMC Hygroréglable Type A</option>
-                <option value="hygro-b">VMC Hygroréglable Type B</option>
-                <option value="double-flux">VMC Double Flux</option>
-                <option value="vmc-gaz">VMC Gaz</option>
-              </select>
-            </div>
-            
-            <div class="form-group">
-              <label>Unité de mesure :</label>
-              <div class="radio-group">
-                <label><input type="radio" name="unite" value="m3h" checked class="auto-update"> m³/h</label>
-                <label><input type="radio" name="unite" value="ms" class="auto-update"> m/s</label>
-                <label><input type="radio" name="unite" value="pa" class="auto-update"> Pa</label>
-                <label><input type="radio" name="unite" value="mmce" class="auto-update"> mm CE</label>
-              </div>
-              <div id="pa-warning" class="warning-box" style="display:none; margin-top:8px;">
-                <strong>⚠ Attention :</strong> Les unités Pa et mm CE ne peuvent pas être converties en débit (m³/h) sans la courbe caractéristique du réseau (NF EN 14134). La vérification de conformité est désactivée pour ces unités — utilisez m³/h ou m/s.
-              </div>
-            </div>
-            
-            <div id="diametre-container" class="form-group hidden">
-              <label for="diametre">Diamètre du conduit (mm) :</label>
-              <input type="number" id="diametre" class="form-control auto-update" value="125">
-            </div>
-            
-            <h3>Mesures des débits</h3>
-            <div id="mesures-container">
-              <!-- Sera rempli dynamiquement -->
-            </div>
-            
-            <button id="btnAjouterPiece" class="btn btn-secondary">+ Ajouter une pièce</button>
-            
-            <div id="resultats" class="results-container"></div>
-          </div>
-
-          <!-- Section soufflage — visible uniquement en double flux (NF DTU 68.3 P1-1-2) -->
-          <div id="soufflage-section" class="section-container" style="display:none;">
-            <h3>Débits de Soufflage — VMC Double Flux</h3>
-            <p>NF DTU 68.3 P1-1-2 : les débits d'insufflation dans les pièces principales doivent être équilibrés avec les débits d'extraction (écart ≤ 10 %).</p>
-            <div id="soufflage-container"></div>
-            <button id="btnAjouterSoufflage" class="btn btn-secondary">+ Ajouter une bouche de soufflage</button>
-            <div id="resultats-soufflage" class="results-container"></div>
-          </div>
-
-          <div class="reference-table">
-            <h3>Tableau de référence des débits réglementaires</h3>
-            <div id="reference-table-container">
-              <!-- Sera rempli dynamiquement -->
-            </div>
-          </div>
-          
-          <!-- Intégration du module fenêtres -->
-          <div class="windows-vmc-integration">
-            <h3>Entrées d'Air des Fenêtres</h3>
-            <p class="sync-info"><strong>Synchronisation automatique :</strong> Les entrées d'air sont automatiquement adaptées au type de logement sélectionné.</p>
-            
-            <div class="windows-container">
-              <!-- Les entrées d'air seront ajoutées automatiquement -->
-            </div>
-            
-            <div class="air-inlet-actions">
-              <button id="btnAjouterFenetre" class="btn btn-secondary">+ Ajouter une entrée d'air supplémentaire</button>
-            </div>
-          </div>
-          
-          <div class="info-block">
-            <h3>Conversion entre unités</h3>
-            <div class="converter-container">
-              <div class="form-group">
-                <label for="valueToConvert">Valeur à convertir :</label>
-                <input type="number" id="valueToConvert" class="form-control">
-              </div>
-              <div class="form-group">
-                <label for="fromUnit">De :</label>
-                <select id="fromUnit" class="form-control">
-                  <option value="m3h">m³/h</option>
-                  <option value="ms">m/s</option>
-                  <option value="pa">Pa</option>
-                  <option value="mmce">mm CE</option>
-                </select>
-              </div>
-              <div class="form-group">
-                <label for="toUnit">Vers :</label>
-                <select id="toUnit" class="form-control">
-                  <option value="m3h">m³/h</option>
-                  <option value="ms">m/s</option>
-                  <option value="pa">Pa</option>
-                  <option value="mmce">mm CE</option>
-                </select>
-              </div>
-              <div class="form-group" id="diametre-conversion-container">
-                <label for="diametreConversion">Diamètre (mm) :</label>
-                <input type="number" id="diametreConversion" class="form-control" value="125">
-              </div>
-              <button id="btnConvert" class="btn btn-secondary">Convertir</button>
-              <div id="conversionResult" class="conversion-result"></div>
-            </div>
-          </div>
-        </div>
-      `
-    };
-
-    console.log('Module de vérification des débits chargé avec succès');
-    
-    // Initialiser la page de vérification des débits si elle est chargée
-    document.addEventListener('contentLoaded', function(event) {
-      if (event.detail.section === 'verification-debit') {
-        console.log('Initialisation de l\'outil de vérification des débits');
-        setTimeout(function() {
-          initVerificationDebit();
-        }, 50);
-      }
-    });
-
-    // Vérifier également si le contenu est déjà chargé
-    const contentLoaded = setInterval(() => {
-      if (document.querySelector('.calculator-container')) {
-        clearInterval(contentLoaded);
-        console.log('Container de calculatrice trouvé, initialisation...');
-        initVerificationDebit();
-      }
-    }, 100);
-    
-    // Définissons la fonction initVerificationDebit correctement
-    function initVerificationDebit() {
-      const typeLogement = document.getElementById('typeLogement');
-      const typeVMC = document.getElementById('typeVMC');
-      const unites = document.getElementsByName('unite');
-      const diametre = document.getElementById('diametre');
-      const mesuresContainer = document.getElementById('mesures-container');
-      const btnAjouterPiece = document.getElementById('btnAjouterPiece');
-      const resultats = document.getElementById('resultats');
-      const referenceTableContainer = document.getElementById('reference-table-container');
-      const diametreContainer = document.getElementById('diametre-container');
-
-      // Si les éléments ne sont pas encore chargés, on quitte la fonction
-      if (!typeLogement || !typeVMC || !mesuresContainer || !resultats) {
-        console.error("Les éléments du DOM ne sont pas encore disponibles");
-        return;
-      }
-
-      console.log("Initialisation de l'interface de vérification des débits...");
-
-      // Pour la conversion
-      const valueToConvert = document.getElementById('valueToConvert');
-      const fromUnit = document.getElementById('fromUnit');
-      const toUnit = document.getElementById('toUnit');
-      const diametreConversion = document.getElementById('diametreConversion');
-      const btnConvert = document.getElementById('btnConvert');
-      const conversionResult = document.getElementById('conversionResult');
-      const diametreConversionContainer = document.getElementById('diametre-conversion-container');
-
-      // Initialiser l'affichage
-      updateReferenceTable();
-
-      // Vider le conteneur de mesures existant
-      mesuresContainer.innerHTML = '';
-
-      // Ajouter les champs de mesure selon le type de logement
-      ajouterChampsMesure();
-
-      // Ajouter un événement sur le changement de type de logement
-      typeLogement.addEventListener('change', function() {
-        // Ajouter les nouvelles mesures selon le nouveau type de logement
-        ajouterChampsMesure();
-        // Mettre à jour le tableau de référence
-        updateReferenceTable();
-        // Vérifier la conformité
-        verifierConformite();
-      });
-
-      // Attache les événements pour les mises à jour automatiques
-      document.addEventListener('change', function(e) {
-        if (e.target.classList.contains('auto-update') ||
-            e.target.classList.contains('debit-mesure') ||
-            e.target.classList.contains('piece-type')) {
-          verifierConformite();
-        }
-      });
-
-      document.addEventListener('input', function(e) {
-        if (e.target.classList.contains('debit-mesure')) {
-          verifierConformite();
-        }
-      });
-
-      // Gestionnaires d'événements
-      if (typeVMC) {
-        typeVMC.addEventListener('change', function() {
-          updateReferenceTable();
-          verifierConformite(); // Ajouter cette ligne pour mettre à jour les résultats immédiatement
-        });
-      }
-
-      if (btnAjouterPiece) {
-        btnAjouterPiece.addEventListener('click', () => {
-          ajouterChampsMesure();
-          // Lancer une vérification après ajout d'une pièce
-          setTimeout(verifierConformite, 50);
-        });
-      }
-
-      if (btnConvert) {
-        btnConvert.addEventListener('click', () => {
-          if (!valueToConvert || !fromUnit || !toUnit || !conversionResult) {
-            return;
-          }
-          
-          const valeur = parseFloat(valueToConvert.value);
-          if (isNaN(valeur)) {
-            conversionResult.innerHTML = '<span class="error">Veuillez entrer un nombre valide</span>';
-            return;
-          }
-
-          const from = fromUnit.value;
-          const to = toUnit.value;
-          let resultat;
-          let unite = getUniteAffichage(to);
-
-          // Conversion entre m³/h et m/s (nécessite un diamètre)
-          if (from === 'm3h' && to === 'ms') {
-            const diam = parseFloat(diametreConversion.value);
-            if (isNaN(diam) || diam <= 0) {
-              conversionResult.innerHTML = '<span class="error">Diamètre invalide</span>';
-              return;
-            }
-            resultat = conversions.m3h_to_ms(valeur, diam);
-          }
-          else if (from === 'ms' && to === 'm3h') {
-            const diam = parseFloat(diametreConversion.value);
-            if (isNaN(diam) || diam <= 0) {
-              conversionResult.innerHTML = '<span class="error">Diamètre invalide</span>';
-              return;
-            }
-            resultat = conversions.ms_to_m3h(valeur, diam);
-          }
-          // Conversion entre Pa et mmCE
-          else if (from === 'pa' && to === 'mmce') {
-            resultat = conversions.pa_to_mmce(valeur);
-          }
-          else if (from === 'mmce' && to === 'pa') {
-            resultat = conversions.mmce_to_pa(valeur);
-          }
-          // Même unité
-          else if (from === to) {
-            resultat = valeur;
-          }
-          else {
-            conversionResult.innerHTML = '<span class="error">Conversion non supportée</span>';
-            return;
-          }
-          
-          conversionResult.innerHTML = `<strong>Résultat:</strong> ${valeur} ${getUniteAffichage(from)} = ${resultat.toFixed(2)} ${unite}`;
-        });
-      }
-
-      // Afficher/cacher le champ de diamètre en fonction de l'unité sélectionnée
-      if (unites) {
-        for (const unite of unites) {
-          unite.addEventListener('change', function() {
-            if (this.value === 'ms') {
-              diametreContainer.classList.remove('hidden');
-            } else {
-              diametreContainer.classList.add('hidden');
-            }
-            // Afficher/masquer l'avertissement Pa/mmCE
-            const paWarning = document.getElementById('pa-warning');
-            if (paWarning) {
-              paWarning.style.display = (this.value === 'pa' || this.value === 'mmce') ? '' : 'none';
-            }
-            if (window.innerWidth <= 768) {
-              setTimeout(() => {
-                const tableRef = document.getElementById('reference-table-container');
-                if (tableRef) tableRef.scrollIntoView({ behavior: 'smooth' });
-              }, 300);
-            }
-          });
-        }
-      }
-
-      if (fromUnit && toUnit) {
-        fromUnit.addEventListener('change', updateConversionFields);
-        toUnit.addEventListener('change', updateConversionFields);
-        updateConversionFields();
-      }
-    }
-
-    function updateReferenceTable() {
-      const referenceTableContainer = document.getElementById('reference-table-container');
-      const typeLogement = document.getElementById('typeLogement');
-      const typeVMC = document.getElementById('typeVMC');
-
-      if (!referenceTableContainer || !typeLogement || !typeVMC) {
-        console.error("Éléments manquants pour mettre à jour le tableau de référence");
-        return;
-      }
-
-      const logement = typeLogement.value;
-      const vmc = typeVMC.value;
-
-      if (!debitsReglementaires[vmc] || !debitsReglementaires[vmc][logement]) {
-        console.error(`Données de débit non trouvées pour VMC ${vmc} et logement ${logement}`);
-        return;
-      }
-
-      const debits = debitsReglementaires[vmc][logement];
-      let tableHTML = `
-        <table class="technical-table">
-          <tr>
-            <th>Pièce</th>
-            <th>Débit minimal (m³/h)</th>
-            <th>Débit maximal (m³/h)</th>
-            ${vmc === 'vmc-gaz' ? '<th>Grand débit (m³/h)</th>' : ''}
-          </tr>
-      `;
-
-      for (const piece in debits) {
-        tableHTML += `
-          <tr>
-            <td>${getNomPiece(piece)}</td>
-            <td>${debits[piece].min}</td>
-            <td>${debits[piece].max}</td>
-            ${vmc === 'vmc-gaz' && debits[piece]['grand-debit'] ? `<td>${debits[piece]['grand-debit']}</td>` : vmc === 'vmc-gaz' ? '<td>-</td>' : ''}
-          </tr>
-        `;
-      }
-
-      tableHTML += '</table>';
-      referenceTableContainer.innerHTML = tableHTML;
-      console.log(`Tableau de référence mis à jour pour ${vmc} et ${logement}`);
-
-      // Mettre à jour les résultats après changement de référence
-      verifierConformite();
-    }
-
-    function updateConversionFields() {
-      const fromUnit = document.getElementById('fromUnit');
-      const toUnit = document.getElementById('toUnit');
-      const diametreConversionContainer = document.getElementById('diametre-conversion-container');
-
-      if (!fromUnit || !toUnit || !diametreConversionContainer) return;
-
-      const from = fromUnit.value;
-      const to = toUnit.value;
-
-      if ((from === 'm3h' && to === 'ms') || (from === 'ms' && to === 'm3h')) {
-        diametreConversionContainer.style.display = 'block';
-      } else {
-        diametreConversionContainer.style.display = 'none';
-      }
-
-      const conversionResult = document.getElementById('conversionResult');
-      if (conversionResult) conversionResult.innerHTML = '';
-    }
-
-    function ajouterChampsMesure(type = null) {
-      const typeLogement = document.getElementById('typeLogement');
-      const typeLogementVal = typeLogement ? typeLogement.value : 'T3';
-      const mesuresContainer = document.getElementById('mesures-container');
-
-      console.log(`Ajout des champs de mesure pour le type de logement: ${typeLogementVal}`);
-
-      // Vider le conteneur de mesures existant si aucun type spécifique n'est demandé
-      if (!type) {
-        mesuresContainer.innerHTML = '';
-      }
-
-      // Déterminer le nombre de bouches à ajouter selon le type de logement
-      let piecesAAjouter = [];
-      switch(typeLogementVal) {
-        case 'T1':
-          piecesAAjouter = ['cuisine', 'salle-de-bain', 'wc'];
-          break;
-        case 'T2':
-          piecesAAjouter = ['cuisine', 'salle-de-bain', 'wc'];
-          break;
-        case 'T3':
-          piecesAAjouter = ['cuisine', 'salle-de-bain', 'wc', 'autre-sdb'];
-          break;
-        case 'T4':
-          piecesAAjouter = ['cuisine', 'salle-de-bain', 'wc', 'autre-sdb'];
-          break;
-        case 'T5+':
-          piecesAAjouter = ['cuisine', 'salle-de-bain', 'wc', 'autre-sdb'];
-          break;
-        default:
-          piecesAAjouter = ['cuisine', 'salle-de-bain', 'wc'];
-      }
-
-      // Si un type spécifique est demandé, ne créer que cette pièce
-      if (type) {
-        piecesAAjouter = [type];
-      }
-
-      console.log(`Pièces à ajouter: ${piecesAAjouter.join(', ')}`);
-
-      // Ajouter chaque pièce
-      piecesAAjouter.forEach(pieceType => {
-        const item = document.createElement('div');
-        item.className = 'mesure-item';
-
-        const row = document.createElement('div');
-        row.className = 'mesure-row';
-
-        // Sélection du type de pièce
-        const pieceGroup = document.createElement('div');
-        pieceGroup.className = 'form-group';
-        const pieceLabel = document.createElement('label');
-        pieceLabel.textContent = 'Type de pièce:';
-        const pieceSelect = document.createElement('select');
-        pieceSelect.className = 'form-control piece-type auto-update';
-
-        // Options types de pièces
-        const options = [
-          { value: 'cuisine',      text: 'Cuisine' },
-          { value: 'salle-de-bain',text: 'Salle de bain principale' },
-          { value: 'wc',           text: 'WC' },
-          { value: 'autre-sdb',    text: 'Autre salle d\'eau' },
-          { value: 'buanderie',    text: 'Buanderie' }
-        ];
-
-        options.forEach(opt => {
-          const option = document.createElement('option');
-          option.value = opt.value;
-          option.textContent = opt.text;
-          if (pieceType === opt.value) option.selected = true;
-          pieceSelect.appendChild(option);
-        });
-
-        pieceGroup.appendChild(pieceLabel);
-        pieceGroup.appendChild(pieceSelect);
-
-        // Champ débit mesuré
-        const debitGroup = document.createElement('div');
-        debitGroup.className = 'form-group';
-        const debitLabel = document.createElement('label');
-        debitLabel.textContent = 'Débit mesuré:';
-        const debitInput = document.createElement('input');
-        debitInput.type = 'number';
-        debitInput.className = 'form-control debit-mesure';
-        debitInput.min = '0';
-        debitInput.step = 'any';
-        debitGroup.appendChild(debitLabel);
-        debitGroup.appendChild(debitInput);
-
-        // Bouton de suppression
-        const btnRemove = document.createElement('button');
-        btnRemove.className = 'btn-remove';
-        btnRemove.innerHTML = '&times;';
-        btnRemove.style.minHeight = '44px'; // Taille minimale recommandée pour les éléments tactiles
-        btnRemove.style.minWidth = '44px';
-        btnRemove.addEventListener('click', function() {
-          mesuresContainer.removeChild(item);
-          verifierConformite();
-        });
-
-        // Status de la mesure (sera rempli par la vérification)
-        const statusDiv = document.createElement('div');
-        statusDiv.className = 'mesure-status';
-
-        row.appendChild(pieceGroup);
-        row.appendChild(debitGroup);
-        row.appendChild(btnRemove);
-        item.appendChild(row);
-        item.appendChild(statusDiv);
-        mesuresContainer.appendChild(item);
-      });
-    }
-
-    function verifierConformite() {
-      const resultats = document.getElementById('resultats');
-      if (!resultats) return;
-
-      const typeLogement = document.getElementById('typeLogement');
-      const typeLogementVal = typeLogement ? typeLogement.value : 'T3';
-      const typeVMC = document.getElementById('typeVMC');
-      const typeVMCVal = typeVMC ? typeVMC.value : 'simple-flux';
-      const uniteSelectionnee = document.querySelector('input[name="unite"]:checked').value;
-      const diametre = document.getElementById('diametre');
-      const diametreVal = diametre ? parseFloat(diametre.value) : 125;
-
-      const referenceDebits = debitsReglementaires[typeVMCVal][typeLogementVal];
-      const mesures = [];
-      const itemsMesure = document.querySelectorAll('.mesure-item');
-
-      itemsMesure.forEach(item => {
-        const typePiece = item.querySelector('.piece-type').value;
-        const debitInput = item.querySelector('.debit-mesure');
-        let debitMesure = parseFloat(debitInput.value) || 0;
-
-        // Conversion si nécessaire
-        if (uniteSelectionnee === 'ms') {
-          debitMesure = conversions.ms_to_m3h(debitMesure, diametreVal);
-        } else if (uniteSelectionnee === 'pa' || uniteSelectionnee === 'mmce') {
-          // Pa/mmCE → m³/h requiert la courbe caractéristique du réseau (NF EN 14134)
-          // La conversion est impossible sans données constructeur
-          const statusDiv = item.querySelector('.mesure-status');
-          if (statusDiv) {
-            statusDiv.innerHTML = '<span class="warning">⚠ Vérification impossible en Pa/mm CE — utilisez m³/h ou m/s (NF EN 14134)</span>';
-          }
-          return;
-        }
-
-        // Référence pour cette pièce
-        const reference = referenceDebits[typePiece];
-        if (!reference) {
-          console.error(`Référence non trouvée pour pièce ${typePiece}`);
-          return;
-        }
-
-        const min = reference.min;
-        const max = reference.max;
-
-        // Déterminer la conformité
-        let etat = 'success';
-        if (debitMesure < min || debitMesure > max) {
-          etat = 'error';
-        }
-
-        mesures.push({
-          type: typePiece,
-          valeur: debitMesure,
-          min: min,
-          max: max,
-          etat: etat
-        });
-
-        // Mise à jour du statut dans l'interface
-        const statusDiv = item.querySelector('.mesure-status');
-        if (statusDiv) {
-          if (debitMesure === 0 || isNaN(debitMesure)) {
-            statusDiv.innerHTML = '';
-          } else {
-            const message = getEtatMessage(etat, debitMesure, min, max);
-            const messageClass = etat === 'success' ? 'success' : 'error';
-            statusDiv.innerHTML = `<span class="${messageClass}">${message}</span>`;
-          }
-        }
-      });
-
-      // Générer le résumé
-      let conformesCount = mesures.filter(m => m.etat === 'success').length;
-      let pourcentageConformite = mesures.length > 0 ? Math.round((conformesCount / mesures.length) * 100) : 0;
-
-      let tropFaible = mesures.filter(m => m.etat === 'error' && m.valeur < m.min).length;
-      let tropEleve = mesures.filter(m => m.etat === 'error' && m.valeur > m.max).length;
-
-      let resumeClass = 'success';
-      if (pourcentageConformite < 70) resumeClass = 'error';
-      else if (pourcentageConformite < 100) resumeClass = 'warning';
-
-      let resumeHTML = `
-        <table class="results-table">
-          <tr>
-            <th>Pièce</th>
-            <th>Débit mesuré (m³/h)</th>
-            <th>Débit min (m³/h)</th>
-            <th>Débit max (m³/h)</th>
-            <th>Etat</th>
-          </tr>
-      `;
-
-      mesures.forEach(m => {
-        if (m.valeur === 0 || isNaN(m.valeur)) return; // Ne pas inclure les mesures vides
-        resumeHTML += `
-          <tr class="${m.etat}">
-            <td>${getNomPiece(m.type)}</td>
-            <td>${m.valeur.toFixed(1)}</td>
-            <td>${m.min}</td>
-            <td>${m.max}</td>
-            <td>${getEtatMessage(m.etat, m.valeur, m.min, m.max)}</td>
-          </tr>
-        `;
-      });
-
-      resumeHTML += `</table>`;
-
-      if (mesures.length > 0 && mesures.filter(m => m.valeur > 0).length > 0) {
-        const diagnosticMessage = getDiagnosticMessage(pourcentageConformite, tropFaible, tropEleve);
-        resumeHTML += `
-          <div class="results-summary ${resumeClass}">
-            <h3>Conformité globale: ${pourcentageConformite}%</h3>
-            <p><strong>Diagnostic:</strong> ${diagnosticMessage}</p>
-          </div>
-        `;
-      }
-
-      resultats.innerHTML = resumeHTML;
-    }
-
-    function getNomPiece(piece) {
-      switch(piece) {
-        case 'cuisine':       return 'Cuisine';
-        case 'salle-de-bain': return 'Salle de bain principale';
-        case 'wc':            return 'WC';
-        case 'autre-sdb':     return 'Autre salle d\'eau';
-        case 'buanderie':     return 'Buanderie';
-        default: return piece;
-      }
-    }
-
-    function getUniteAffichage(unite) {
-      switch(unite) {
-        case 'm3h': return 'm³/h';
-        case 'ms': return 'm/s';
-        case 'pa': return 'Pa';
-        case 'mmce': return 'mm CE';
-        default: return unite;
-      }
-    }
-
-    function getEtatMessage(etat, valeur, min, max) {
-      if (etat === 'error') {
-        if (valeur < min) return 'DÉBIT INSUFFISANT';
-        if (valeur > max) return 'DÉBIT TROP ÉLEVÉ';
-        return 'ERREUR';
-      }
-      return 'CONFORME';
-    }
-
-    function getDiagnosticMessage(pourcentage, tropFaible, tropEleve) {
-      if (pourcentage === 100) return 'Installation conforme';
-      if (pourcentage >= 80) return 'Installation globalement conforme avec quelques ajustements nécessaires';
-      if (pourcentage >= 50) {
-        if (tropFaible > tropEleve) return 'Débit global insuffisant - Vérifier le caisson VMC';
-        return 'Déséquilibre dans la distribution des débits - Réglage des bouches nécessaire';
-      }
-      if (tropFaible > tropEleve) return 'Débit très insuffisant - Vérifier le dimensionnement de l\'installation';
-      return 'Installation non conforme nécessitant une révision complète';
-    }
-
-    console.log("Interface de vérification des débits initialisée avec succès");
-
-    /* Module Soufflage - VMC Double Flux (NF DTU 68.3 P1-1-2) */
-    function initSoufflageModule() {
-      const soufflageSection    = document.getElementById('soufflage-section');
-      const soufflageContainer  = document.getElementById('soufflage-container');
-      const btnAjouterSoufflage = document.getElementById('btnAjouterSoufflage');
-      const typeVMCEl           = document.getElementById('typeVMC');
-      const typeLogementEl      = document.getElementById('typeLogement');
-
-      if (!soufflageSection || !soufflageContainer || !typeVMCEl) return;
-
-      function nomPieceSoufflage(piece) {
-        const noms = { sejour:'Séjour / Salon', chambre:'Chambre 1', chambre2:'Chambre 2', chambre3:'Chambre 3', chambre4:'Chambre 4' };
-        return noms[piece] || piece;
-      }
-
-      function verifierSoufflage() {
-        const resultats     = document.getElementById('resultats-soufflage');
-        if (!resultats) return;
-        const typeLogement  = typeLogementEl?.value || 'T3';
-        const refDebits     = debitsReglementairesSoufflage['double-flux'][typeLogement];
-        const items         = soufflageContainer.querySelectorAll('.mesure-item');
-        const mesures       = [];
-
-        items.forEach(item => {
-          const typePiece  = item.querySelector('.piece-type-soufflage')?.value;
-          const debitInput = item.querySelector('.debit-soufflage');
-          const val        = parseFloat(debitInput?.value) || 0;
-          const ref        = refDebits?.[typePiece];
-          if (!ref) return;
-
-          const etat = (val > 0 && val >= ref.min && val <= ref.max) ? 'success' : (val > 0 ? 'error' : '');
-          mesures.push({ type: typePiece, valeur: val, min: ref.min, max: ref.max, etat });
-
-          const statusDiv = item.querySelector('.mesure-status');
-          if (statusDiv) {
-            if (!val) { statusDiv.innerHTML = ''; return; }
-            const msg = etat === 'success' ? 'CONFORME' : (val < ref.min ? 'DÉBIT INSUFFISANT' : 'DÉBIT TROP ÉLEVÉ');
-            statusDiv.innerHTML = `<span class="${etat}">${msg}</span>`;
-          }
-        });
-
-        const avec_valeur = mesures.filter(m => m.valeur > 0);
-        if (!avec_valeur.length) { resultats.innerHTML = ''; return; }
-
-        const conformes = avec_valeur.filter(m => m.etat === 'success').length;
-        const pct       = Math.round((conformes / avec_valeur.length) * 100);
-        const cls       = pct === 100 ? 'success' : (pct >= 70 ? 'warning' : 'error');
-
-        let html = `<table class="results-table"><tr><th>Pièce</th><th>Mesuré (m³/h)</th><th>Min</th><th>Max</th><th>État</th></tr>`;
-        avec_valeur.forEach(m => {
-          const msg = m.etat === 'success' ? 'CONFORME' : (m.valeur < m.min ? 'DÉBIT INSUFFISANT' : 'DÉBIT TROP ÉLEVÉ');
-          html += `<tr class="${m.etat}"><td>${nomPieceSoufflage(m.type)}</td><td>${m.valeur.toFixed(1)}</td><td>${m.min}</td><td>${m.max}</td><td>${msg}</td></tr>`;
-        });
-        html += `</table><div class="results-summary ${cls}"><h3>Soufflage — Conformité : ${pct}%</h3></div>`;
-        resultats.innerHTML = html;
-      }
-
-      function ajouterBoucheSoufflage(typePiece) {
-        const item = document.createElement('div');
-        item.className = 'mesure-item';
-        const row = document.createElement('div');
-        row.className = 'mesure-row';
-
-        const pieceGroup = document.createElement('div');
-        pieceGroup.className = 'form-group';
-        const pieceLabel = document.createElement('label');
-        pieceLabel.textContent = 'Type de pièce :';
-        const pieceSelect = document.createElement('select');
-        pieceSelect.className = 'form-control piece-type-soufflage';
-        [
-          { value:'sejour',   text:'Séjour / Salon' },
-          { value:'chambre',  text:'Chambre 1' },
-          { value:'chambre2', text:'Chambre 2' },
-          { value:'chambre3', text:'Chambre 3' },
-          { value:'chambre4', text:'Chambre 4' }
-        ].forEach(opt => {
-          const o = document.createElement('option');
-          o.value = opt.value; o.textContent = opt.text;
-          if (typePiece === opt.value) o.selected = true;
-          pieceSelect.appendChild(o);
-        });
-        pieceGroup.appendChild(pieceLabel);
-        pieceGroup.appendChild(pieceSelect);
-
-        const debitGroup = document.createElement('div');
-        debitGroup.className = 'form-group';
-        const debitLabel = document.createElement('label');
-        debitLabel.textContent = 'Débit mesuré (m³/h) :';
-        const debitInput = document.createElement('input');
-        debitInput.type = 'number'; debitInput.className = 'form-control debit-soufflage';
-        debitInput.min = '0'; debitInput.step = 'any';
-        debitGroup.appendChild(debitLabel);
-        debitGroup.appendChild(debitInput);
-
-        const btnRemove = document.createElement('button');
-        btnRemove.className = 'btn-remove'; btnRemove.innerHTML = '&times;';
-        btnRemove.style.minHeight = '44px'; btnRemove.style.minWidth = '44px';
-        btnRemove.addEventListener('click', () => { soufflageContainer.removeChild(item); verifierSoufflage(); });
-
-        const statusDiv = document.createElement('div');
-        statusDiv.className = 'mesure-status';
-
-        pieceSelect.addEventListener('change', verifierSoufflage);
-        debitInput.addEventListener('input', verifierSoufflage);
-
-        row.appendChild(pieceGroup); row.appendChild(debitGroup); row.appendChild(btnRemove);
-        item.appendChild(row); item.appendChild(statusDiv);
-        soufflageContainer.appendChild(item);
-      }
-
-      function chargerBouchesSoufflage() {
-        const typeLogement = typeLogementEl?.value || 'T3';
-        const debits = debitsReglementairesSoufflage['double-flux'][typeLogement];
-        if (!debits) return;
-        soufflageContainer.innerHTML = '';
-        Object.keys(debits).forEach(piece => ajouterBoucheSoufflage(piece));
-        verifierSoufflage();
-      }
-
-      function toggleSoufflageSection() {
-        if (typeVMCEl.value === 'double-flux') {
-          soufflageSection.style.display = '';
-          chargerBouchesSoufflage();
-        } else {
-          soufflageSection.style.display = 'none';
-        }
-      }
-
-      if (btnAjouterSoufflage) {
-        btnAjouterSoufflage.addEventListener('click', () => { ajouterBoucheSoufflage('sejour'); setTimeout(verifierSoufflage, 50); });
-      }
-      if (typeLogementEl) {
-        typeLogementEl.addEventListener('change', () => { if (typeVMCEl.value === 'double-flux') chargerBouchesSoufflage(); });
-      }
-      typeVMCEl.addEventListener('change', toggleSoufflageSection);
-      toggleSoufflageSection();
-    }
-
-    /* Module Fenêtres - Intégration avec les entrées d'air pour VMC */
-    function initWindowsModule() {
-      const windowsContainer = document.querySelector('.windows-container');
-      
-      if (!windowsContainer) return;
-      
-      // Tableau des débits standards pour les entrées d'air par type de pièce
-      const airInletFlows = {
-        'salon': { standard: 30, hygro: '6-45' },
-        'chambre': { standard: 15, hygro: '6-22' },
-        'sejour': { standard: 30, hygro: '6-45' },
-        'autre-piece': { standard: 15, hygro: '6-22' }
-      };
-
-      // Mettre à jour les options de module d'entrée d'air en fonction du type de pièce
-      function updateAirInletOptions(windowItem) {
-        const roomType = windowItem.querySelector('.window-room-type').value;
-        const airInletType = windowItem.querySelector('.air-inlet-type').value;
-        const airInletModuleSelect = windowItem.querySelector('.air-inlet-module');
-        
-        // Vider le select
-        airInletModuleSelect.innerHTML = '';
-        
-        if (airInletType === 'standard') {
-          // Pour les entrées autoréglables, on propose des valeurs fixes
-          const standardValue = airInletFlows[roomType]?.standard || 15;
-          
-          [15, 22, 30, 45].forEach(value => {
-            const option = document.createElement('option');
-            option.value = value;
-            option.textContent = `${value} m³/h`;
-            option.selected = (value === standardValue);
-            airInletModuleSelect.appendChild(option);
-          });
-        } else {
-          // Pour les entrées hygroréglables, on indique la plage
-          const hygroRange = airInletFlows[roomType]?.hygro || '6-22';
-          
-          const option = document.createElement('option');
-          option.value = hygroRange;
-          option.textContent = `${hygroRange} m³/h (hygro)`;
-          airInletModuleSelect.appendChild(option);
-        }
-        
-        // Mettre à jour le débit affiché
-        const airFlowValue = windowItem.querySelector('.air-flow-value');
-        if (airFlowValue) {
-          airFlowValue.textContent = airInletModuleSelect.value + ' m³/h';
-        }
-      }
-      
-      // Mettre à jour la qualité d'air et l'efficacité de la fenêtre
-      function updateWindowAirQuality(windowItem) {
-        const windowState = windowItem.querySelector('.window-state').value;
-        const airInletModule = windowItem.querySelector('.air-inlet-module').value;
-        const airFlowValue = windowItem.querySelector('.air-flow-value');
-        const efficiencyFill = windowItem.querySelector('.progress-fill');
-        const efficiencyPercent = windowItem.querySelector('.efficiency-percent');
-        
-        // Facteur d'efficacité basé sur l'état
-        let efficiencyFactor = 1.0;
-        switch(windowState) {
-          case 'neuf': efficiencyFactor = 1.0; break;
-          case 'bon': efficiencyFactor = 0.9; break;
-          case 'moyen': efficiencyFactor = 0.7; break;
-          case 'mauvais': efficiencyFactor = 0.5; break;
-        }
-        
-        // Si c'est hygroréglable, on prend la valeur moyenne
-        let airFlow = 0;
-        if (airInletModule.includes('-')) {
-          const [min, max] = airInletModule.split('-').map(Number);
-          airFlow = (min + max) / 2;
-        } else {
-          airFlow = parseInt(airInletModule);
-        }
-        
-        // Appliquer le facteur d'efficacité
-        const effectiveAirFlow = airFlow * efficiencyFactor;
-        
-        // Mettre à jour l'affichage
-        if (airInletModule.includes('-')) {
-          airFlowValue.textContent = `${Math.round(effectiveAirFlow)} m³/h (moyenne)`;
-        } else {
-          airFlowValue.textContent = `${Math.round(effectiveAirFlow)} m³/h`;
-        }
-        
-        // Mettre à jour la barre d'efficacité
-        const efficiencyPercValue = Math.round(efficiencyFactor * 100);
-        efficiencyFill.style.width = `${efficiencyPercValue}%`;
-        efficiencyPercent.textContent = `${efficiencyPercValue}%`;
-        
-        // Définir la couleur selon l'efficacité
-        if (efficiencyFactor < 0.6) {
-          efficiencyFill.style.backgroundColor = '#dc3545';
-        } else if (efficiencyFactor < 0.8) {
-          efficiencyFill.style.backgroundColor = '#ffc107';
-        } else {
-          efficiencyFill.style.backgroundColor = '#28a745';
-        }
-        
-        // Mise à jour du total de débit
-        updateTotalAirFlow();
-      }
-      
-      // Calculer et afficher le débit total d'entrée d'air
-      function updateTotalAirFlow() {
-        const windowItems = document.querySelectorAll('.window-item');
-        let totalStandardFlow = 0;
-        let totalHygroMinFlow = 0;
-        let totalHygroMaxFlow = 0;
-        
-        windowItems.forEach(item => {
-          try {
-            // Vérifier que les éléments existent
-            const airInletModuleEl = item.querySelector('.air-inlet-module');
-            const windowStateEl = item.querySelector('.window-state');
-            
-            if (!airInletModuleEl || !windowStateEl) {
-              console.warn('Élément manquant dans .window-item', item);
-              return;
-            }
-            
-            const airInletModule = airInletModuleEl.value;
-            const windowState = windowStateEl.value;
-            
-            // Facteur d'efficacité basé sur l'état
-            let efficiencyFactor = 1.0;
-            switch(windowState) {
-              case 'neuf': efficiencyFactor = 1.0; break;
-              case 'bon': efficiencyFactor = 0.9; break;
-              case 'moyen': efficiencyFactor = 0.7; break;
-              case 'mauvais': efficiencyFactor = 0.5; break;
-            }
-            
-            if (airInletModule.includes('-')) {
-              // Entrée hygroréglable
-              const [min, max] = airInletModule.split('-').map(Number);
-              totalHygroMinFlow += min * efficiencyFactor;
-              totalHygroMaxFlow += max * efficiencyFactor;
-            } else {
-              // Entrée autoréglable
-              totalStandardFlow += parseInt(airInletModule) * efficiencyFactor;
-            }
-          } catch(err) {
-            console.error('Erreur lors du calcul du débit:', err);
-          }
-        });
-        
-        // Afficher le résultat
-        const summaryEl = document.querySelector('.air-inlets-summary');
-        const summaryElement = summaryEl || createSummaryElement();
-        
-        if (totalHygroMinFlow > 0 || totalHygroMaxFlow > 0) {
-          summaryElement.innerHTML = `
-            <h4>Bilan entrées d'air:</h4>
-            <table class="air-inlets-table">
-              <tr>
-                <td>Entrées autoréglables:</td>
-                <td>${Math.round(totalStandardFlow)} m³/h</td>
-              </tr>
-              <tr>
-                <td>Entrées hygroréglables:</td>
-                <td>${Math.round(totalHygroMinFlow)} à ${Math.round(totalHygroMaxFlow)} m³/h</td>
-              </tr>
-              <tr class="total-row">
-                <td>Débit total estimé:</td>
-                <td>${Math.round(totalStandardFlow + totalHygroMinFlow)} à ${Math.round(totalStandardFlow + totalHygroMaxFlow)} m³/h</td>
-              </tr>
-            </table>
-            <div class="compatibilite-vmc">Ce débit doit correspondre à la somme des débits d'extraction de votre VMC.</div>
-          `;
-        } else {
-          summaryElement.innerHTML = `
-            <h4>Bilan entrées d'air:</h4>
-            <table class="air-inlets-table">
-              <tr>
-                <td>Entrées autoréglables:</td>
-                <td>${Math.round(totalStandardFlow)} m³/h</td>
-              </tr>
-              <tr class="total-row">
-                <td>Débit total:</td>
-                <td>${Math.round(totalStandardFlow)} m³/h</td>
-              </tr>
-            </table>
-            <div class="compatibilite-vmc">Ce débit doit correspondre à la somme des débits d'extraction de votre VMC.</div>
-          `;
-        }
-        
-        // Vérifier la compatibilité avec les débits d'extraction
-        checkCompatibilityWithVMC(totalStandardFlow + (totalHygroMaxFlow > 0 ? totalHygroMinFlow : 0));
-      }
-      
-      // Créer l'élément de sommaire s'il n'existe pas
-      function createSummaryElement() {
-        const summaryElement = document.createElement('div');
-        summaryElement.className = 'air-inlets-summary';
-        
-        const windowsSection = document.querySelector('.windows-vmc-integration');
-        if (windowsSection) {
-          windowsSection.appendChild(summaryElement);
-        }
-        
-        return summaryElement;
-      }
-      
-      // Vérifier la compatibilité avec les débits d'extraction VMC
-      function checkCompatibilityWithVMC(totalInletFlow) {
-        // Récupérer le débit total d'extraction si disponible
-        const typeLogement = document.getElementById('typeLogement')?.value || 'T3';
-        const typeVMC = document.getElementById('typeVMC')?.value || 'simple-flux';
-        
-        // Obtenir les mesures des débits depuis les champs de mesure
-        let extractionTotal = 0;
-        const mesureItems = document.querySelectorAll('.mesure-item');
-        
-        mesureItems.forEach(item => {
-          const debitInput = item.querySelector('.debit-mesure');
-          if (debitInput && !isNaN(debitInput.value) && debitInput.value.trim() !== '') {
-            extractionTotal += parseFloat(debitInput.value);
-          }
-        });
-        
-        // Si aucune mesure n'est disponible, utiliser des valeurs standards
-        if (extractionTotal === 0) {
-          switch(typeLogement) {
-            case 'T1': extractionTotal = 75; break;
-            case 'T2': extractionTotal = 90; break;
-            case 'T3': extractionTotal = 105; break;
-            case 'T4': extractionTotal = 120; break;
-            case 'T5+': extractionTotal = 135; break;
-            default: extractionTotal = 105;
-          }
-        }
-        
-        // Vérifier l'équilibre et afficher le message
-        const compatElement = document.querySelector('.compatibilite-vmc');
-        if (!compatElement) return;
-        
-        const difference = totalInletFlow - extractionTotal;
-        const percentDifference = Math.abs(difference) / extractionTotal * 100;
-        
-        if (percentDifference <= 10) {
-          compatElement.innerHTML = `<div class="status-indicator good"></div><strong>Équilibre correct :</strong> Le débit d'entrée d'air (${Math.round(totalInletFlow)} m³/h) est bien équilibré avec le débit d'extraction (${Math.round(extractionTotal)} m³/h).`;
-        } else if (percentDifference <= 20) {
-          compatElement.innerHTML = `<div class="status-indicator warning"></div><strong>Équilibre acceptable :</strong> Le débit d'entrée d'air (${Math.round(totalInletFlow)} m³/h) diffère de ${Math.round(percentDifference)}% du débit d'extraction (${Math.round(extractionTotal)} m³/h).`;
-        } else {
-          if (difference > 0) {
-            compatElement.innerHTML = `<div class="status-indicator bad"></div><strong>Déséquilibre :</strong> Le débit d'entrée d'air (${Math.round(totalInletFlow)} m³/h) est trop important par rapport au débit d'extraction (${Math.round(extractionTotal)} m³/h). Cela peut réduire l'efficacité de la VMC.`;
-          } else {
-            compatElement.innerHTML = `<div class="status-indicator bad"></div><strong>Déséquilibre :</strong> Le débit d'entrée d'air (${Math.round(totalInletFlow)} m³/h) est insuffisant par rapport au débit d'extraction (${Math.round(extractionTotal)} m³/h). Risque de dépression et difficultés d'ouverture des portes.`;
-          }
-        }
-      }
-      
-      // Ajouter une nouvelle fenêtre avec entrée d'air
-      function addWindowWithAirInlet() {
-        const windowItem = document.createElement('div');
-        windowItem.className = 'window-item';
-        
-        windowItem.innerHTML = `
-          <div class="window-row">
-            <div class="form-group">
-              <label>Type de pièce :</label>
-              <select class="form-control window-room-type">
-                <option value="salon">Salon</option>
-                <option value="chambre">Chambre</option>
-                <option value="sejour">Séjour</option>
-                <option value="autre-piece">Autre pièce</option>
-              </select>
-            </div>
-            <div class="form-group">
-              <label>Type d'entrée d'air :</label>
-              <select class="form-control air-inlet-type">
-                <option value="standard">Autoréglable</option>
-                <option value="hygro">Hygroréglable</option>
-              </select>
-            </div>
-            <div class="form-group">
-              <label>Module entrée d'air :</label>
-              <select class="form-control air-inlet-module">
-                <option value="15">15 m³/h</option>
-                <option value="22">22 m³/h</option>
-                <option value="30" selected>30 m³/h</option>
-                <option value="45">45 m³/h</option>
-              </select>
-            </div>
-            <div class="form-group">
-              <label>État :</label>
-              <select class="form-control window-state">
-                <option value="neuf">Neuf</option>
-                <option value="bon">Bon</option>
-                <option value="moyen">Moyen</option>
-                <option value="mauvais">Mauvais</option>
-              </select>
-            </div>
-            <button class="btn-remove window-remove">&times;</button>
-          </div>
-          <div class="window-air-quality">
-            <div class="air-efficiency">
-              <label>Efficacité de l'entrée d'air :</label>
-              <div class="progress-bar">
-                <div class="progress-fill" style="width: 100%"></div>
-              </div>
-              <span class="efficiency-percent">100%</span>
-            </div>
-            <p class="window-air-flow"><strong>Débit effectif : </strong><span class="air-flow-value">30 m³/h</span></p>
-          </div>
-        `;
-        
-        // Configurer les événements pour mettre à jour le débit affiché
-        const roomTypeSelect = windowItem.querySelector('.window-room-type');
-        const airInletTypeSelect = windowItem.querySelector('.air-inlet-type');
-        const airInletModuleSelect = windowItem.querySelector('.air-inlet-module');
-        const stateSelect = windowItem.querySelector('.window-state');
-        
-        roomTypeSelect.addEventListener('change', function() {
-          updateAirInletOptions(windowItem);
-          updateWindowAirQuality(windowItem);
-        });
-        
-        airInletTypeSelect.addEventListener('change', function() {
-          updateAirInletOptions(windowItem);
-          updateWindowAirQuality(windowItem);
-        });
-        
-        airInletModuleSelect.addEventListener('change', function() {
-          updateWindowAirQuality(windowItem);
-        });
-        
-        stateSelect.addEventListener('change', function() {
-          updateWindowAirQuality(windowItem);
-        });
-        
-        // Bouton de suppression
-        windowItem.querySelector('.window-remove').addEventListener('click', () => {
-          windowsContainer.removeChild(windowItem);
-          updateTotalAirFlow();
-        });
-        
-        // Ajouter au conteneur et mettre à jour les calculs
-        windowsContainer.appendChild(windowItem);
-        updateAirInletOptions(windowItem);
-        updateWindowAirQuality(windowItem);
-        updateTotalAirFlow();
-      }
-      
-      // Synchroniser les entrées d'air avec le type de logement
-      function synchronizeAirInletsWithHousingType() {
-        const typeLogement = document.getElementById('typeLogement').value;
-        
-        // Configuration recommandée par type de logement
-        const recommendedConfig = {
-          'T1': [{ room: 'sejour', type: 'standard', module: '30' }],
-          'T2': [
-            { room: 'sejour', type: 'standard', module: '30' },
-            { room: 'chambre', type: 'standard', module: '15' }
-          ],
-          'T3': [
-            { room: 'sejour', type: 'standard', module: '30' },
-            { room: 'chambre', type: 'standard', module: '15' },
-            { room: 'chambre', type: 'standard', module: '15' }
-          ],
-          'T4': [
-            { room: 'sejour', type: 'standard', module: '30' },
-            { room: 'chambre', type: 'standard', module: '15' },
-            { room: 'chambre', type: 'standard', module: '15' },
-            { room: 'chambre', type: 'standard', module: '15' }
-          ],
-          'T5+': [
-            { room: 'sejour', type: 'standard', module: '45' },
-            { room: 'chambre', type: 'standard', module: '15' },
-            { room: 'chambre', type: 'standard', module: '15' },
-            { room: 'chambre', type: 'standard', module: '15' },
-            { room: 'chambre', type: 'standard', module: '15' }
-          ]
-        };
-        
-        // Récupérer la configuration recommandée
-        const config = recommendedConfig[typeLogement] || recommendedConfig['T3'];
-        
-        // Supprimer les entrées d'air existantes
-        while (windowsContainer.firstChild) {
-          windowsContainer.removeChild(windowsContainer.firstChild);
-        }
-        
-        // Créer les nouvelles entrées d'air selon la configuration
-        config.forEach(entry => {
-          const windowItem = createWindowItem(entry.room, entry.type, entry.module);
-          windowsContainer.appendChild(windowItem);
-          updateAirInletOptions(windowItem);
-          updateWindowAirQuality(windowItem);
-        });
-        
-        // Mettre à jour le total
-        updateTotalAirFlow();
-        
-        // Afficher un message d'information
-        showConfigMessage(typeLogement);
-      }
-      
-      // Fonction pour créer un élément d'entrée d'air
-      function createWindowItem(room, inletType, module) {
-        const windowItem = document.createElement('div');
-        windowItem.className = 'window-item';
-        
-        windowItem.innerHTML = `
-          <div class="window-row">
-            <div class="form-group">
-              <label>Type de pièce :</label>
-              <select class="form-control window-room-type">
-                <option value="salon"${room === 'salon' ? ' selected' : ''}>Salon</option>
-                <option value="sejour"${room === 'sejour' ? ' selected' : ''}>Séjour</option>
-                <option value="chambre"${room === 'chambre' ? ' selected' : ''}>Chambre</option>
-                <option value="autre-piece"${room === 'autre-piece' ? ' selected' : ''}>Autre pièce</option>
-              </select>
-            </div>
-            <div class="form-group">
-              <label>Type d'entrée d'air :</label>
-              <select class="form-control air-inlet-type">
-                <option value="standard"${inletType === 'standard' ? ' selected' : ''}>Autoréglable</option>
-                <option value="hygro"${inletType === 'hygro' ? ' selected' : ''}>Hygroréglable</option>
-              </select>
-            </div>
-            <div class="form-group">
-              <label>Module entrée d'air :</label>
-              <select class="form-control air-inlet-module">
-                <option value="15"${module === '15' ? ' selected' : ''}>15 m³/h</option>
-                <option value="22"${module === '22' ? ' selected' : ''}>22 m³/h</option>
-                <option value="30"${module === '30' ? ' selected' : ''}>30 m³/h</option>
-                <option value="45"${module === '45' ? ' selected' : ''}>45 m³/h</option>
-              </select>
-            </div>
-            <div class="form-group">
-              <label>État :</label>
-              <select class="form-control window-state">
-                <option value="neuf">Neuf</option>
-                <option value="bon" selected>Bon</option>
-                <option value="moyen">Moyen</option>
-                <option value="mauvais">Mauvais</option>
-              </select>
-            </div>
-            <button class="btn-remove window-remove">&times;</button>
-          </div>
-          <div class="window-air-quality">
-            <div class="air-efficiency">
-              <label>Efficacité de l'entrée d'air :</label>
-              <div class="progress-bar">
-                <div class="progress-fill" style="width: 90%"></div>
-              </div>
-              <span class="efficiency-percent">90%</span>
-            </div>
-            <p class="window-air-flow"><strong>Débit effectif : </strong><span class="air-flow-value">${module} m³/h</span></p>
-          </div>
-        `;
-        
-        // Configurer les événements
-        const roomTypeSelect = windowItem.querySelector('.window-room-type');
-        const airInletTypeSelect = windowItem.querySelector('.air-inlet-type');
-        const airInletModuleSelect = windowItem.querySelector('.air-inlet-module');
-        const stateSelect = windowItem.querySelector('.window-state');
-        
-        roomTypeSelect.addEventListener('change', function() {
-          updateAirInletOptions(windowItem);
-          updateWindowAirQuality(windowItem);
-        });
-        
-        airInletTypeSelect.addEventListener('change', function() {
-          updateAirInletOptions(windowItem);
-          updateWindowAirQuality(windowItem);
-        });
-        
-        airInletModuleSelect.addEventListener('change', function() {
-          updateWindowAirQuality(windowItem);
-        });
-        
-        stateSelect.addEventListener('change', function() {
-          updateWindowAirQuality(windowItem);
-        });
-        
-        // Bouton de suppression
-        windowItem.querySelector('.window-remove').addEventListener('click', () => {
-          windowsContainer.removeChild(windowItem);
-          updateTotalAirFlow();
-        });
-        
-        return windowItem;
-      }
-      
-      // Afficher un message d'information sur la configuration
-      function showConfigMessage(typeLogement) {
-        // Supprimer le message existant
-        const existingMessage = document.querySelector('.config-message');
-        if (existingMessage) {
-          existingMessage.remove();
-        }
-        
-        // Créer un nouveau message
-        const configMsg = document.createElement('div');
-        configMsg.className = 'config-message info-message';
-        configMsg.innerHTML = `<strong>Configuration ${typeLogement}</strong> : Entrées d'air adaptées automatiquement au logement de type ${typeLogement}.`;
-        
-        // Ajouter le message
-        const windowsSection = document.querySelector('.windows-vmc-integration');
-        if (windowsSection) {
-          windowsSection.insertBefore(configMsg, windowsSection.querySelector('.windows-container'));
-        }
-        
-        // Masquer après 5 secondes
-        setTimeout(() => {
-          configMsg.style.opacity = '0';
-          configMsg.style.transition = 'opacity 1s';
-          setTimeout(() => configMsg.remove(), 1000);
-        }, 5000);
-      }
-      
-      // Initialiser le bouton d'ajout et le guide d'utilisation
-      const btnAjouterFenetre = document.getElementById('btnAjouterFenetre');
-      if (btnAjouterFenetre) {
-        btnAjouterFenetre.addEventListener('click', addWindowWithAirInlet);
-        
-        // Ajouter une entrée d'air par défaut au chargement
-        setTimeout(() => {
-          // Vérifier si le conteneur est vide avant d'ajouter
-          if (windowsContainer.children.length === 0) {
-            addWindowWithAirInlet();
-          }
-        }, 300);
-      }
-      
-      // Ajouter une connexion entre le type de logement et les entrées d'air
-      const typeLogement = document.getElementById('typeLogement');
-      if (typeLogement) {
-        // Modifier le message de synchronisation pour indiquer que tout est automatique
-        const synkInfo = document.querySelector('.sync-info');
-        if (synkInfo) {
-          synkInfo.innerHTML = '<strong>Synchronisation automatique :</strong> Les entrées d\'air sont automatiquement adaptées au type de logement sélectionné.';
-        }
-        
-        // Synchroniser initialement après chargement complet
-        setTimeout(synchronizeAirInletsWithHousingType, 500);
-        
-        // Synchroniser lors du changement de type de logement
-        typeLogement.addEventListener('change', function() {
-          // Attendre un peu pour s'assurer que le changement est bien pris en compte
-          setTimeout(synchronizeAirInletsWithHousingType, 100);
-        });
-      }
-    }
-    
-    // Créer un guide d'utilisation pour les entrées d'air
-    function createEntriesAirGuide() {
-      const guideElement = document.createElement('div');
-      guideElement.className = 'air-inlets-guide';
-      guideElement.innerHTML = `
-        <h4>Guide d'utilisation</h4>
-        <p>Pour un équilibre correct de votre système VMC :</p>
-        <ol>
-          <li>Ajoutez une entrée d'air pour chaque fenêtre des pièces principales (séjour, chambres)</li>
-          <li>Sélectionnez le type de pièce et le module approprié (débit en m³/h)</li>
-          <li>Vérifiez que le débit total des entrées d'air correspond au débit total d'extraction</li>
-        </ol>
-        <div class="info-note">
-          <div class="info-icon">ℹ️</div>
-          <div>
-            <p><strong>Types d'entrées d'air :</strong></p>
-            <ul>
-              <li><strong>Autoréglable</strong> : Débit constant quelle que soit la dépression</li>
-              <li><strong>Hygroréglable</strong> : Débit variable selon l'humidité relative</li>
-            </ul>
-          </div>
-        </div>
-      `;
-      
-      const windowsSection = document.querySelector('.windows-vmc-integration');
-      if (windowsSection && !document.querySelector('.air-inlets-guide')) {
-        windowsSection.insertBefore(guideElement, windowsSection.querySelector('.windows-container'));
-      }
-      
-      return guideElement;
-    }
-    
-    // Ajouter à l'initialisation du module
-    document.addEventListener('contentLoaded', function(event) {
-      if (event.detail.section === 'verification-debit') {
-        setTimeout(() => {
-          initWindowsModule();
-          createEntriesAirGuide();
-          initSoufflageModule();
-        }, 500);
-      }
-    });
-
-    // Vérifier périodiquement si le contenu est déjà chargé
-    const windowsModuleCheck = setInterval(() => {
-      if (document.querySelector('.windows-container')) {
-        clearInterval(windowsModuleCheck);
-        initWindowsModule();
-        createEntriesAirGuide();
-        initSoufflageModule();
-      }
-    }, 1000);
+  // ------------------------------------------- Arrêté du 24 mars 1982 modifié
+  // Indice = nombre de pièces principales - 1 (art. 3 : « 5 et plus »)
+  const ART3 = {
+    cuisine: [75, 90, 105, 120, 135, 135, 135],
+    sdb: [15, 15, 30, 30, 30, 30, 30],
+    sde: [15, 15, 15, 15, 15, 15, 15],
+    wcUnique: [15, 15, 15, 30, 30, 30, 30],
+    wcMultiple: [15, 15, 15, 15, 15, 15, 15]
+  };
+  // Art. 4 : débits réduits
+  const CUISINE_REDUIT = [20, 30, 45, 45, 45, 45, 45];
+  const TOTAL_REDUIT = [35, 60, 75, 90, 105, 120, 135];
+  const TOTAL_PLANCHER_MODULE = [10, 10, 15, 20, 25, 30, 35]; // hygroréglable
+
+  // --------------------------- Bouches hygroréglables (données constructeur)
+  // k : pièce ; min-max : plage en m³/h ; pointe : débit complémentaire
+  const HYGRO = [
+    ['al-c31', 'Aldes Bahia C31 (F1)', 'cuisine', 10, 50, 75],
+    ['al-c32', 'Aldes Bahia C32', 'cuisine', 10, 50, 90],
+    ['al-c36', 'Aldes Bahia C36 (F2)', 'cuisine', 10, 50, 90],
+    ['al-c33', 'Aldes Bahia C33 (F3)', 'cuisine', 10, 50, 105],
+    ['al-c34', 'Aldes Bahia C34 (F4)', 'cuisine', 10, 50, 120],
+    ['al-c35', 'Aldes Bahia C35 (F5 à F7)', 'cuisine', 15, 55, 135],
+    ['al-c21', 'Aldes Bahia C21', 'cuisine', 15, 55, 135],
+    ['at-c90', 'Atlantic BHC 10/40-90', 'cuisine', 10, 40, 90],
+    ['at-c135', 'Atlantic BHC 10/45-135', 'cuisine', 10, 45, 135],
+    ['al-b31', 'Aldes Bahia B31', 'bain', 5, 45, null],
+    ['al-b32', 'Aldes Bahia B32', 'bain', 5, 45, null],
+    ['al-b33', 'Aldes Bahia B33', 'bain', 10, 50, null],
+    ['al-b21', 'Aldes Bahia B21', 'bain', 5, 45, null],
+    ['al-b22', 'Aldes Bahia B22', 'bain', 10, 50, null],
+    ['al-b23', 'Aldes Bahia B23', 'bain', 15, 50, null],
+    ['al-bw31', 'Aldes Bahia BW31 (bain + WC)', 'bain', 5, 45, 30],
+    ['al-bw32', 'Aldes Bahia BW32 (bain + WC)', 'bain', 10, 50, 30],
+    ['al-bw33', 'Aldes Bahia BW33 (bain + WC)', 'bain', 15, 50, 50],
+    ['al-bw21', 'Aldes Bahia BW21 (bain + WC)', 'bain', 5, 45, 30],
+    ['al-bw22', 'Aldes Bahia BW22 (bain + WC)', 'bain', 15, 50, 50],
+    ['at-b540', 'Atlantic BHB 5/40', 'bain', 5, 40, null],
+    ['at-b1040', 'Atlantic BHB 10/40', 'bain', 10, 40, null],
+    ['at-b1045', 'Atlantic BHB 10/45', 'bain', 10, 45, null],
+    ['at-b1545', 'Atlantic BHB 15/45', 'bain', 15, 45, null],
+    ['at-bw540', 'Atlantic BHBW 5/40-30 (bain + WC)', 'bain', 5, 40, 30],
+    ['at-bw40', 'Atlantic BHBW 15/45-40 (bain + WC)', 'bain', 15, 45, 40],
+    ['at-bw45', 'Atlantic BHBW 15/45-45 (bain + WC)', 'bain', 15, 45, 45],
+    ['al-w13', 'Aldes Bahia W13 (WC)', 'wc', 5, 5, 30],
+    ['at-baw', 'Atlantic BAW 5-30 (WC)', 'wc', 5, 5, 30]
+  ].map(a => ({ id: a[0], label: a[1], k: a[2], min: a[3], max: a[4], pointe: a[5] }));
+
+  // Bouches cuisine VMC gaz (Aldes BAZ, Anjos / Atlantic thermoréglables)
+  const BOUCHE_GAZ = ['20/75', '30/90', '45/105', '45/120', '45/135', '45/135', '45/135'];
+
+  const PIECES = { cuisine: 'Cuisine', sdb: 'Salle de bains (avec ou sans WC)', sde: 'Autre salle d\'eau', wc: 'WC séparé' };
+  const famille = p => p === 'cuisine' ? 'cuisine' : p === 'wc' ? 'wc' : 'bain';
+
+  // ------------------------------------------------------------------- État
+  const S = { sys: 'auto', T: 3, wc: 1, unit: 'm3h', diam: 125, pu: '', rows: [], souffle: '', bati: 'col', modules: '' };
+  const newRow = p => ({ p, ref: '', base: '', pointe: '', gazIci: false, chaudiere: '' });
+  function resetRows() {
+    S.rows = [newRow('cuisine'), newRow('sdb'), newRow('wc')];
+    if (S.T >= 3) S.rows.splice(2, 0, newRow('sde'));
+    S.rows[0].gazIci = true;
   }
-});
+  resetRows();
+
+  // ----------------------------------------------------------------- Calcul
+  const num = v => (v === '' || v === null || isNaN(parseFloat(v))) ? null : parseFloat(v);
+  function debit(v) {
+    const n = num(v);
+    if (n === null || S.unit === 'm3h') return n;
+    const d = num(S.diam);
+    return d ? n * Math.PI * Math.pow(d / 2000, 2) * 3600 : null;
+  }
+  const fmt = n => String(Math.round(n * 10) / 10).replace('.', ',');
+  const exigence = (piece, i) => piece === 'wc' ? (S.wc > 1 ? ART3.wcMultiple : ART3.wcUnique)[i] : ART3[piece][i];
+
+  function evaluer() {
+    const i = S.T - 1;
+    const out = [];
+    const add = (etat, txt, row) => out.push({ etat, txt, row });
+    let total = 0, complet = true;
+
+    S.rows.forEach((r, n) => {
+      const nom = PIECES[r.p];
+      const base = debit(r.base), pointe = debit(r.pointe);
+      if (base === null) complet = false; else total += base;
+      const hygroPossible = S.sys === 'hygro' || (S.sys === 'gaz' && r.p !== 'cuisine' && r.ref);
+      const ref = HYGRO.find(h => h.id === r.ref);
+
+      if (hygroPossible) {
+        if (!ref) {
+          add('nj', `${nom} : référence de bouche inconnue, non jugé (voir l'Avis Technique du produit).`, n);
+        } else {
+          if (base === null) add('inc', `${nom} : débit hygroréglé non saisi.`, n);
+          else if (ref.min === ref.max) add(base >= ref.min ? 'ok' : 'warn', `${nom} : permanent ${fmt(base)} m³/h, fiche ${ref.label} : ${ref.min} m³/h.`, n);
+          else if (base >= ref.min && base <= ref.max) add('ok', `${nom} : ${fmt(base)} m³/h dans la plage ${ref.min}-${ref.max} (${ref.label}).`, n);
+          else add('warn', `${nom} : ${fmt(base)} m³/h hors plage ${ref.min}-${ref.max} (${ref.label}), à vérifier avec la tolérance de l'Avis Technique.`, n);
+          if (ref.pointe) {
+            if (pointe === null) add('inc', `${nom} : débit de pointe non saisi.`, n);
+            else add(pointe >= ref.pointe ? 'ok' : 'warn', `${nom} : pointe ${fmt(pointe)} m³/h pour ${ref.pointe} m³/h annoncés${pointe >= ref.pointe ? '' : ', à vérifier avec la tolérance'}.`, n);
+          }
+        }
+      } else if (r.p === 'cuisine') {
+        const red = CUISINE_REDUIT[i], max = ART3.cuisine[i];
+        if (base === null) add('inc', `Cuisine : débit réduit non saisi (minimum ${red}).`, n);
+        else add(base >= red ? 'ok' : 'ko', `Cuisine, débit réduit : ${fmt(base)} m³/h pour un minimum de ${red} (art. 4).`, n);
+        if (pointe === null) add('inc', `Cuisine : débit de pointe non saisi (minimum ${max}).`, n);
+        else add(pointe >= max ? 'ok' : 'ko', `Cuisine, pointe : ${fmt(pointe)} m³/h pour un minimum de ${max} (art. 3).`, n);
+      } else {
+        const req = exigence(r.p, i);
+        if (base === null) add('inc', `${nom} : débit non saisi (minimum ${req}).`, n);
+        else add(base >= req ? 'ok' : 'ko', `${nom} : ${fmt(base)} m³/h pour un minimum de ${req} (art. 3).`, n);
+      }
+
+      if (S.sys === 'gaz' && r.gazIci) {
+        const pu = num(S.pu), ch = debit(r.chaudiere);
+        if (pu === null) add('inc', 'Appareil gaz : puissance utile non saisie.', n);
+        else {
+          const qg = 4.3 * pu;
+          if (ch === null) add('inc', `${nom} : débit chaudière en marche non saisi (repère ${fmt(qg)}).`, n);
+          else add(ch >= qg ? 'ok' : 'warn', `${nom}, chaudière en marche : ${fmt(ch)} m³/h, ${ch >= qg ? 'atteint' : 'SOUS'} le repère de dimensionnement DTU 68.3 de 4,3 × ${fmt(pu)} kW = ${fmt(qg)} m³/h${ch >= qg ? '' : ' : contrôler la bouche et la notice avant de conclure'}.`, n);
+          const limite = S.T === 1 ? 23 : 25;
+          if (pu > limite) add('warn', `Puissance ${fmt(pu)} kW : au-delà des ${limite} kW admis par les bouches gaz citées pour ce logement.`, n);
+        }
+      }
+    });
+
+    // Présence des pièces
+    if (!S.rows.some(r => r.p === 'cuisine')) add('inc', 'Aucune cuisine contrôlée.');
+    if (S.sys === 'gaz' && !S.rows.some(r => r.gazIci)) add('inc', 'Indiquez la pièce où se trouve l\'appareil gaz.');
+
+    // Total en débit réduit
+    const mini = (S.sys === 'hygro' ? TOTAL_PLANCHER_MODULE : TOTAL_REDUIT)[i];
+    const libelle = S.sys === 'hygro' ? 'plancher légal des systèmes modulants' : 'minimum en débit réduit';
+    if (total >= mini) add('ok', `Total des débits de base : ${fmt(total)} m³/h, ${libelle} ${mini} (art. 4).`);
+    else if (complet) add('ko', `Total des débits de base : ${fmt(total)} m³/h, sous le ${libelle} de ${mini} (art. 4).`);
+    else add('inc', `Total des débits de base : saisie incomplète (${libelle} ${mini}).`);
+    return { items: out, total };
+  }
+
+  function verdict(items) {
+    if (items.some(x => x.etat === 'ko')) return ['error', 'Non conforme sur au moins un point'];
+    if (items.some(x => x.etat === 'warn')) return ['warning', 'Points à vérifier avant de conclure'];
+    if (items.some(x => x.etat === 'inc' || x.etat === 'nj')) return ['warning', 'Contrôle incomplet : pas de verdict'];
+    return ['success', S.sys === 'hygro' ? 'Points contrôlés dans les plages constructeur' : 'Points contrôlés conformes'];
+  }
+
+  // Entrées d'air : somme des modules >= QM - Qf
+  function besoinEntrees() {
+    const i = S.T - 1;
+    let qm = 0;
+    S.rows.forEach(r => {
+      let q = exigence(r.p, i);
+      if (S.sys === 'gaz' && r.gazIci && num(S.pu) !== null) q = Math.max(q, 4.3 * num(S.pu));
+      qm += q;
+    });
+    const qf = (S.bati === 'col' ? [20, 30, 40, 50, 60, 70, 80] : [30, 45, 60, 75, 90, 105, 120])[i];
+    return { qm, qf, s: Math.max(0, qm - qf) };
+  }
+
+  // ---------------------------------------------------------------- Affichage
+  const opt = (v, t, cur) => `<option value="${v}"${String(v) === String(cur) ? ' selected' : ''}>${t}</option>`;
+  const sel = (key, label, opts, cur, row) => `<div class="form-group"><label>${label}<select class="form-control" data-k="${key}"${row === undefined ? '' : ` data-r="${row}"`}>${opts.map(o => opt(o[0], o[1], cur)).join('')}</select></label></div>`;
+  const inp = (key, label, val, row) => `<div class="form-group"><label>${label}<input type="number" min="0" step="any" inputmode="decimal" class="form-control" data-k="${key}"${row === undefined ? '' : ` data-r="${row}"`} value="${val}"></label></div>`;
+  const lien = (url, txt) => `<a href="${url}" target="_blank" rel="noopener">${txt}</a>`;
+
+  function formulaire() {
+    const u = S.unit === 'ms' ? 'm/s' : 'm³/h';
+    let h = `<div class="vc-grid">
+      ${sel('sys', 'Système', [['auto', 'Simple flux autoréglable'], ['hygro', 'Hygroréglable (A ou B)'], ['gaz', 'VMC gaz'], ['df', 'Double flux']], S.sys)}
+      ${sel('T', 'Logement (pièces principales)', [1, 2, 3, 4, 5, 6, 7].map(n => [n, 'T' + n]), S.T)}
+      ${sel('wc', 'WC dans le logement (y compris en salle d\'eau)', [[1, '1'], [2, '2 ou plus']], S.wc)}
+      ${sel('unit', 'Unité saisie', [['m3h', 'm³/h'], ['ms', 'm/s (mesuré dans le conduit)']], S.unit)}
+      ${S.unit === 'ms' ? inp('diam', 'Diamètre intérieur du conduit (mm)', S.diam) : ''}
+      ${S.sys === 'gaz' ? inp('pu', 'Puissance utile de l\'appareil gaz (kW)', S.pu) : ''}
+    </div>`;
+    if (S.sys === 'gaz') h += `<p class="vc-note">Bouche cuisine gaz usuelle pour un T${S.T} : <strong>${BOUCHE_GAZ[S.T - 1]}</strong> m³/h (${lien(SRC.aldesGaz, 'Aldes BAZ')}, ${lien(SRC.anjosGaz, 'Anjos Thermogaz, 80 à 140 Pa')}). Vérifiez la référence posée.</p>`;
+
+    h += '<h3>Bouches mesurées</h3>';
+    S.rows.forEach((r, n) => {
+      const ref = HYGRO.find(x => x.id === r.ref);
+      const refs = HYGRO.filter(x => x.k === famille(r.p));
+      const avecRef = S.sys === 'hygro' || (S.sys === 'gaz' && r.p !== 'cuisine');
+      const deuxDebits = r.p === 'cuisine' || (avecRef && ref && ref.pointe);
+      h += `<div class="mesure-item"><div class="vc-grid">
+        ${sel('p', 'Pièce', Object.entries(PIECES), r.p, n)}
+        ${avecRef ? sel('ref', 'Référence de la bouche', [['', S.sys === 'gaz' ? 'Autoréglable' : 'Autre ou inconnue']].concat(refs.map(x => [x.id, x.label])), r.ref, n) : ''}
+        ${inp('base', `${r.p === 'cuisine' ? 'Débit réduit / de base' : (avecRef && ref ? 'Débit permanent' : 'Débit mesuré')} (${u})`, r.base, n)}
+        ${deuxDebits ? inp('pointe', `Débit de pointe (${u})`, r.pointe, n) : ''}
+        ${S.sys === 'gaz' && r.gazIci ? inp('chaudiere', `Chaudière en marche (${u})`, r.chaudiere, n) : ''}
+      </div>
+      <div class="vc-actions">
+        ${S.sys === 'gaz' ? `<label class="vc-check"><input type="checkbox" data-k="gazIci" data-r="${n}"${r.gazIci ? ' checked' : ''}> Appareil gaz raccordé ici</label>` : '<span></span>'}
+        <button type="button" class="vc-btn" data-del="${n}">Retirer</button>
+      </div></div>`;
+    });
+    h += '<button type="button" class="vc-btn" data-add="1">+ Ajouter une bouche</button>';
+    if (S.sys === 'df') h += `<h3>Soufflage</h3><div class="vc-grid">${inp('souffle', 'Débit total soufflé mesuré (m³/h)', S.souffle)}</div>`;
+    return h;
+  }
+
+  function resultats() {
+    const { items, total } = evaluer();
+    const [cls, titre] = verdict(items);
+    const etiquette = { ok: 'OK', ko: 'Non conforme', warn: 'À vérifier', inc: 'À saisir', nj: 'Non jugé' };
+    let h = `<div class="results-summary ${cls}"><h3>${titre}</h3></div><ul class="vc-list">${items.map(x => `<li class="vc-${x.etat}"><strong class="vc-tag">${etiquette[x.etat]}</strong> ${x.txt}</li>`).join('')}</ul>`;
+    if (S.sys === 'df' && num(S.souffle) !== null && total > 0) {
+      const e = Math.abs(num(S.souffle) - total) / total * 100;
+      h += `<p class="vc-note">Écart soufflage / extraction (débits de base) : <strong>${fmt(e)} %</strong>${e > 10 ? ', au-delà du repère de 10 % : à équilibrer' : ''}. Repère de réglage, pas une exigence de l'arrêté.</p>`;
+    }
+    if (S.sys === 'hygro') h += '<p class="vc-note">Une valeur dans la plage ne prouve pas que la bouche réagit à l\'humidité. Plage de pression à contrôler : 80 à 160 Pa (Aldes Bahia).</p>';
+    if (S.sys === 'gaz') h += `<p class="vc-note"><strong>Sécurité :</strong> ce calcul ne contrôle pas le DSC (obligatoire) ni l'évacuation des produits de combustion. VMC gaz collective : entretien au moins une fois par an et contrôle global au moins tous les 5 ans (${lien(SRC.gazEntretien, 'arrêté du 23 février 2018')}).</p>`;
+    return h;
+  }
+
+  function reference() {
+    const i = S.T - 1;
+    return `<table class="technical-table"><tr><th>T${S.T}</th><th>Pointe à atteindre (art. 3)</th><th>Réduit (art. 4)</th></tr>
+      <tr><td>Cuisine</td><td>${ART3.cuisine[i]}</td><td>${CUISINE_REDUIT[i]}</td></tr>
+      <tr><td>Salle de bains</td><td>${ART3.sdb[i]}</td><td></td></tr>
+      <tr><td>Autre salle d'eau</td><td>${ART3.sde[i]}</td><td></td></tr>
+      <tr><td>WC (${S.wc > 1 ? 'multiples, chacun' : 'unique'})</td><td>${exigence('wc', i)}</td><td></td></tr>
+      <tr><td>Total extrait</td><td></td><td>${TOTAL_REDUIT[i]}${S.sys === 'hygro' ? ` (plancher modulant : ${TOTAL_PLANCHER_MODULE[i]})` : ''}</td></tr></table>`;
+  }
+
+  function entrees() {
+    if (S.sys === 'df') return '';
+    if (S.sys === 'hygro') return '<h3>Entrées d\'air</h3><p class="vc-note">En hygroréglable, leur nombre et leur type sont fixés par l\'Avis Technique du système : non calculé. Elles se posent dans les pièces principales (séjour, chambres).</p>';
+    const b = besoinEntrees(), s = num(S.modules);
+    return `<h3>Entrées d'air (séjour et chambres)</h3>
+      <div class="vc-grid">${sel('bati', 'Bâtiment', [['col', 'Immeuble collectif'], ['ind', 'Maison individuelle']], S.bati)}${inp('modules', 'Somme des modules posés (m³/h sous 20 Pa)', S.modules)}</div>
+      <p>Somme à prévoir : au moins <strong>${fmt(b.s)} m³/h</strong> (débit maximal extrait ${fmt(b.qm)} moins fuites ${b.qf}), avec au moins une entrée par pièce principale.
+      ${s === null ? '' : (s >= b.s ? ' Somme suffisante.' : ' Somme insuffisante : à vérifier.')}</p>
+      <p class="vc-note">Règle de dimensionnement DTU 68.3, ${lien(SRC.entrees, 'résumée par Xpair')}. Jamais d'entrée d'air en cuisine, salle de bains ou WC.</p>`;
+  }
+
+  const CONVERT = `<h3>Conversions</h3><div class="vc-grid">
+      <div class="form-group"><label>Valeur<input type="number" step="any" class="form-control" id="vcVal"></label></div>
+      <div class="form-group"><label>Conversion<select class="form-control" id="vcConv"><option value="m3h-ms">m³/h → m/s</option><option value="ms-m3h">m/s → m³/h</option><option value="pa-mmce">Pa → mm CE</option><option value="mmce-pa">mm CE → Pa</option></select></label></div>
+      <div class="form-group"><label>Diamètre (mm)<input type="number" class="form-control" id="vcDiam" value="125"></label></div>
+    </div><p id="vcConvRes" aria-live="polite"></p>
+    <p class="vc-note">Une pression (Pa) ne se convertit pas en débit sans la courbe de la bouche.</p>`;
+
+  const SECTION = {
+    title: 'Vérification des Débits VMC',
+    content: `<div class="section-container" id="vc-root">
+      <h2 class="section-title">Vérification des débits VMC</h2>
+      <p>Saisissez les débits mesurés. Sans règle ou fiche produit, le point n'est pas jugé.</p>
+      <div id="vc-form"></div><div id="vc-res" aria-live="polite"></div><div id="vc-inlets"></div>
+      <h3>Valeurs de référence (m³/h)</h3><div id="vc-ref"></div>
+      ${CONVERT}
+      <h3>Sources</h3>
+      <ul>
+        <li>${lien(SRC.arrete, 'Arrêté du 24 mars 1982 modifié, aération des logements (art. 3 et 4)')}</li>
+        <li>Bouches hygroréglables : ${lien(SRC.aldes, 'Aldes Bahia Curve')}, ${lien(SRC.atlantic, 'Atlantic (maison individuelle)')}</li>
+        <li>VMC gaz : ${lien(SRC.dtuGaz, 'NF DTU 68.3 P1-1-3, § 5 (reproduction en ligne non officielle)')}</li>
+      </ul>
+      <p class="vc-note">Aide au contrôle : les tolérances de mesure ne sont pas appliquées. La notice et l'Avis Technique du produit posé restent la référence.</p>
+    </div>`
+  };
+
+  // script.js remplace window.vmcContent au DOMContentLoaded : on s'enregistre après lui
+  function enregistrer() {
+    window.vmcContent = window.vmcContent || {};
+    window.vmcContent['verification-debit'] = SECTION;
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', enregistrer);
+  else enregistrer();
+
+  // querySelector : le site redéfinit getElementById et crée des éléments vides
+  const el = id => document.querySelector('#' + id);
+  function renderResults() {
+    el('vc-res').innerHTML = resultats();
+  }
+  function render() {
+    if (!el('vc-root')) return;
+    el('vc-form').innerHTML = formulaire();
+    el('vc-ref').innerHTML = reference();
+    el('vc-inlets').innerHTML = entrees();
+    renderResults();
+  }
+  function convertir() {
+    const v = num(el('vcVal').value), c = el('vcConv').value, d = num(el('vcDiam').value);
+    let t = '';
+    if (v !== null) {
+      const a = d ? Math.PI * Math.pow(d / 2000, 2) : null;
+      if (c === 'm3h-ms' && a) t = `${fmt(v)} m³/h = ${(v / 3600 / a).toFixed(2)} m/s`;
+      if (c === 'ms-m3h' && a) t = `${fmt(v)} m/s = ${fmt(v * a * 3600)} m³/h`;
+      if (c === 'pa-mmce') t = `${fmt(v)} Pa = ${(v / 9.80665).toFixed(2)} mm CE`;
+      if (c === 'mmce-pa') t = `${fmt(v)} mm CE = ${fmt(v * 9.80665)} Pa`;
+    }
+    el('vcConvRes').textContent = t;
+  }
+
+  function saisie(e) {
+    const t = e.target;
+    if (!t.closest || !t.closest('#vc-root')) return;
+    if (/^vc(Val|Conv|Diam)$/.test(t.id)) return convertir();
+    const k = t.dataset.k;
+    if (!k) return;
+    const r = t.dataset.r === undefined ? null : S.rows[+t.dataset.r];
+    const structurel = t.tagName === 'SELECT' || t.type === 'checkbox';
+    // Les listes et cases sont traitées sur « change », les nombres sur « input »
+    if (structurel !== (e.type === 'change')) return;
+    const val = t.type === 'checkbox' ? t.checked : t.value;
+    if (r) {
+      if (k === 'gazIci' && val) S.rows.forEach(x => { x.gazIci = false; x.chaudiere = ''; });
+      r[k] = val;
+      if (k === 'p') r.ref = '';
+    } else {
+      S[k] = (k === 'T' || k === 'wc') ? +val : val;
+      if (k === 'T') resetRows();
+      if (k === 'sys') S.rows.forEach(x => { x.ref = ''; });
+    }
+    if (structurel) return render();
+    renderResults();
+    if (k === 'modules' || k === 'pu') {
+      // Met à jour le bilan des entrées d'air sans perdre le curseur
+      if (k === 'pu') el('vc-inlets').innerHTML = entrees();
+    }
+  }
+
+  document.addEventListener('input', saisie);
+  document.addEventListener('change', e => {
+    saisie(e);
+    if (e.target.dataset && e.target.dataset.k === 'modules') el('vc-inlets').innerHTML = entrees();
+  });
+  document.addEventListener('click', e => {
+    const b = e.target.closest && e.target.closest('#vc-root button');
+    if (!b) return;
+    if (b.dataset.add) S.rows.push(newRow('wc'));
+    else if (b.dataset.del !== undefined) S.rows.splice(+b.dataset.del, 1);
+    render();
+  });
+  document.addEventListener('contentLoaded', e => {
+    if (e.detail.section === 'verification-debit') render();
+  });
+})();
