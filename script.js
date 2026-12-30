@@ -47,32 +47,20 @@ document.addEventListener('DOMContentLoaded', function() {
           
           <h3>Mesures et débits réglementaires</h3>
           <table class="technical-table">
-            <tr>
-              <th>Pièce</th>
-              <th>Débit minimal (m³/h)</th>
-              <th>Débit maximal (m³/h)</th>
-            </tr>
-            <tr>
-              <td>Cuisine</td>
-              <td>45</td>
-              <td>135 (en vitesse de pointe)</td>
-            </tr>
-            <tr>
-              <td>Salle de bains</td>
-              <td>15</td>
-              <td>30</td>
-            </tr>
-            <tr>
-              <td>WC</td>
-              <td>15</td>
-              <td>30</td>
-            </tr>
+            <tr><th>Logement</th><th>T1</th><th>T2</th><th>T3</th><th>T4</th><th>T5 et plus</th></tr>
+            <tr><td>Cuisine, pointe (art. 3)</td><td>75</td><td>90</td><td>105</td><td>120</td><td>135</td></tr>
+            <tr><td>Cuisine, réduit (art. 4)</td><td>20</td><td>30</td><td>45</td><td>45</td><td>45</td></tr>
+            <tr><td>Salle de bains</td><td>15</td><td>15</td><td>30</td><td>30</td><td>30</td></tr>
+            <tr><td>Autre salle d'eau</td><td>15</td><td>15</td><td>15</td><td>15</td><td>15</td></tr>
+            <tr><td>WC unique</td><td>15</td><td>15</td><td>15</td><td>30</td><td>30</td></tr>
+            <tr><td>WC multiples (chacun)</td><td>15</td><td>15</td><td>15</td><td>15</td><td>15</td></tr>
+            <tr><td>Total minimal en réduit (art. 4)</td><td>35</td><td>60</td><td>75</td><td>90</td><td>105</td></tr>
           </table>
           
           <h3>Dimensions standards</h3>
           <ul>
             <li>Diamètre des conduits : 80mm à 160mm en fonction du débit</li>
-            <li>Entrées d'air : 30 m³/h par menuiserie dans les pièces principales</li>
+            <li>Entrées d'air : au moins une par pièce principale, somme des modules selon le débit maximal extrait (voir Vérif. Débits)</li>
             <li>Puissance moteur standard : 15W à 45W</li>
           </ul>
         </div>
@@ -160,28 +148,7 @@ document.addEventListener('DOMContentLoaded', function() {
           </ul>
           
           <h3>Plages de mesures et caractéristiques</h3>
-          <table class="technical-table">
-            <tr>
-              <th>Paramètre</th>
-              <th>Type A</th>
-              <th>Type B</th>
-            </tr>
-            <tr>
-              <td>Plage d'humidité de déclenchement</td>
-              <td>30% à 65% HR</td>
-              <td>30% à 65% HR</td>
-            </tr>
-            <tr>
-              <td>Débit moyen cuisine</td>
-              <td>35 à 40 m³/h</td>
-              <td>10 à 45 m³/h</td>
-            </tr>
-            <tr>
-              <td>Débit moyen salle de bain</td>
-              <td>10 à 15 m³/h</td>
-              <td>5 à 30 m³/h</td>
-            </tr>
-          </table>
+          <p>Les débits dépendent de la référence de bouche et de l'Avis Technique du système. Exemples : Atlantic BHC 10/45-135 (cuisine : 10 à 45 m³/h, pointe 135), Aldes Bahia B31 (salle de bains : 5 à 45 m³/h). Utilisez l'outil « Vérif. Débits ».</p>
           
           <h3>Économies d'énergie annuelles estimées</h3>
           <ul>
@@ -272,29 +239,8 @@ document.addEventListener('DOMContentLoaded', function() {
             <li>Bouches d'extraction spécifiques avec débit de pointe automatique</li>
           </ul>
           
-          <h3>Débits réglementaires (Arrêté du 24/03/1982 modifié)</h3>
-          <table class="technical-table">
-            <tr>
-              <th>Pièce</th>
-              <th>Débit de base (m³/h)</th>
-              <th>Débit complémentaire (m³/h)</th>
-            </tr>
-            <tr>
-              <td>Cuisine avec appareil à gaz raccordé</td>
-              <td>20 à 45</td>
-              <td>90 à 105 (en fonctionnement gaz)</td>
-            </tr>
-            <tr>
-              <td>Salle de bains avec chauffe-eau gaz</td>
-              <td>15 à 30</td>
-              <td>15 à 30 (en fonctionnement gaz)</td>
-            </tr>
-            <tr>
-              <td>WC</td>
-              <td>15 à 30</td>
-              <td>-</td>
-            </tr>
-          </table>
+          <h3>Débits en cuisine avec appareil à gaz</h3>
+          <p>L'arrêté du 24 mars 1982 n'a pas de tableau propre au gaz : les débits d'aération (art. 3 et 4) s'appliquent. Les bouches gaz usuelles sont 20/75 (T1), 30/90 (T2), 45/105 (T3), 45/120 (T4) et 45/135 m³/h (T5 et plus). Chaudière en marche, le repère de dimensionnement du NF DTU 68.3 est 4,3 × puissance utile (kW) en m³/h.</p>
           
           <h3>Caractéristiques du caisson VMC Gaz</h3>
           <ul>
@@ -306,7 +252,7 @@ document.addEventListener('DOMContentLoaded', function() {
           
           <h3>Contrôles obligatoires</h3>
           <ul>
-            <li>Entretien obligatoire tous les ans (contrairement aux 3 ans pour VMC standard)</li>
+            <li>VMC gaz collective : entretien au moins une fois par an, contrôle et réglage global au moins tous les 5 ans (arrêté du 23 février 2018)</li>
             <li>Contrôle du DSC à chaque entretien avec simulation de panne</li>
             <li>Vérification des débits d'extraction en petite et grande vitesse</li>
             <li>Contrôle de la dépression au niveau des appareils à gaz raccordés</li>
@@ -339,49 +285,21 @@ document.addEventListener('DOMContentLoaded', function() {
           
           <h3>Débits minimaux réglementaires selon le type de logement</h3>
           <table class="technical-table">
-            <tr>
-              <th>Type de logement</th>
-              <th>Cuisine</th>
-              <th>SDB/Douche</th>
-              <th>WC</th>
-            </tr>
-            <tr>
-              <td>1 pièce principale</td>
-              <td>75m³/h</td>
-              <td>15m³/h</td>
-              <td>15m³/h</td>
-            </tr>
-            <tr>
-              <td>2 pièces principales</td>
-              <td>90m³/h</td>
-              <td>15m³/h</td>
-              <td>15m³/h</td>
-            </tr>
-            <tr>
-              <td>3 pièces principales</td>
-              <td>105m³/h</td>
-              <td>30m³/h</td>
-              <td>15m³/h</td>
-            </tr>
-            <tr>
-              <td>4 pièces principales</td>
-              <td>120m³/h</td>
-              <td>30m³/h</td>
-              <td>30m³/h</td>
-            </tr>
-            <tr>
-              <td>5 pièces principales</td>
-              <td>135m³/h</td>
-              <td>30m³/h</td>
-              <td>30m³/h</td>
-            </tr>
+            <tr><th>Logement</th><th>T1</th><th>T2</th><th>T3</th><th>T4</th><th>T5 et plus</th></tr>
+            <tr><td>Cuisine, pointe (art. 3)</td><td>75</td><td>90</td><td>105</td><td>120</td><td>135</td></tr>
+            <tr><td>Cuisine, réduit (art. 4)</td><td>20</td><td>30</td><td>45</td><td>45</td><td>45</td></tr>
+            <tr><td>Salle de bains</td><td>15</td><td>15</td><td>30</td><td>30</td><td>30</td></tr>
+            <tr><td>Autre salle d'eau</td><td>15</td><td>15</td><td>15</td><td>15</td><td>15</td></tr>
+            <tr><td>WC unique</td><td>15</td><td>15</td><td>15</td><td>30</td><td>30</td></tr>
+            <tr><td>WC multiples (chacun)</td><td>15</td><td>15</td><td>15</td><td>15</td><td>15</td></tr>
+            <tr><td>Total minimal en réduit (art. 4)</td><td>35</td><td>60</td><td>75</td><td>90</td><td>105</td></tr>
           </table>
           
           <h3>Contrôles obligatoires</h3>
           <ul>
             <li>Mesure des débits à la réception des travaux pour les bâtiments neufs</li>
             <li>Vérification de l'étanchéité des réseaux de classe A minimum</li>
-            <li>Entretien obligatoire tous les 3 ans pour les VMC gaz</li>
+            <li>VMC gaz collective : entretien au moins une fois par an, contrôle global au moins tous les 5 ans (arrêté du 23 février 2018)</li>
           </ul>
         </div>
       `
@@ -643,6 +561,7 @@ document.addEventListener('DOMContentLoaded', function() {
               <button class="accordion-header">7. Problèmes VMC Gaz et dispositifs de sécurité</button>
               <div class="accordion-content">
                 <h4>Diagnostic du Dispositif de Sécurité Collective (DSC)</h4>
+                <p><strong>Valeurs indicatives (tensions, résistances, pression, temporisation) : suivre la notice du DSC installé.</strong></p>
                 <ul class="checklist">
                   <li><input type="checkbox"> Vérification de l'alimentation 230V du DSC</li>
                   <li><input type="checkbox"> Contrôle du transformateur 230V/24V</li>

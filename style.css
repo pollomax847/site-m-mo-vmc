@@ -819,3 +819,20 @@ main#content {
     padding: 16px !important;
   }
 }
+
+/* Vérification des débits */
+.vc-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 0 14px; align-items: end; }
+.vc-grid label { display: block; }
+.vc-grid .form-control { display: block; width: 100%; margin-top: 4px; }
+.vc-actions { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+.vc-btn { min-height: 44px; padding: 8px 16px; border-radius: 8px; border: 1px solid currentColor; background: transparent; color: inherit; cursor: pointer; }
+.vc-check { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+.vc-list { list-style: none; padding: 0; margin: 12px 0; }
+.vc-list li { padding: 6px 0; border-bottom: 1px solid rgba(128,128,128,.25); }
+.vc-ko { color: var(--danger); font-weight: 600; }
+.vc-warn { color: var(--warning); font-weight: 600; }
+.vc-note { font-size: .88rem; opacity: .85; }
+#vc-root a { word-break: break-word; }
+.vc-tag { display: inline-block; min-width: 6.5em; }
+.vc-ok .vc-tag { color: var(--success); }
+@media (max-width: 700px) { .vc-tag { display: block; } }
